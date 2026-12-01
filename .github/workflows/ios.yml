@@ -1,0 +1,50 @@
+name: iOS build
+
+on:
+  push:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+
+      - name: Generate project
+        run: xcodegen generate --spec ios/project.yml
+
+      - name: Build (unsigned)
+        run: |
+          xcodebuild -project ios/FRegister.xcodeproj -target FRegister -configuration Release -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            SYMROOT="$PWD/build" build > build.log 2>&1 \
+            || { grep -E "error:" build.log | sort -u | head -60; tail -30 build.log; exit 1; }
+          grep -E "warning:" build.log | sort -u | head -40 || true
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/FRegister.app Payload/
+          zip -qry FRegister.ipa Payload
+          ls -la FRegister.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FRegister-ipa
+          path: FRegister.ipa
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: build.log
