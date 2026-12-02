@@ -63,7 +63,7 @@ final class SecureLink {
             default: Log.i("unknown record kind \(kind)")
             }
         } catch {
-            fail("protocol error", .other)
+            fail("protocol error (\(error))", .other)
         }
     }
 
@@ -116,9 +116,13 @@ final class SecureLink {
         var ctr: UInt64 = 0
         for i in 1...8 { ctr = (ctr << 8) | UInt64(rec[i]) }
         if let last = rxCounter, ctr <= last { return fail("replayed record", .other) }
-        let plain = try FCrypto.open(key: key, counter: ctr, sealed: rec.subdata(in: 9..<rec.count))
+        let plain: Data
+        do { plain = try FCrypto.open(key: key, counter: ctr, sealed: rec.subdata(in: 9..<rec.count)) }
+        catch { return fail("could not decrypt record #\(ctr) (\(rec.count) bytes)", .other) }
         rxCounter = ctr
-        let json = try Pack.unpack(plain)
+        let json: Data
+        do { json = try Pack.unpack(plain) }
+        catch { return fail("could not unzip record #\(ctr) (\(plain.count) bytes)", .other) }
         switch state {
         case .pairing:
             guard let m = try JSONSerialization.jsonObject(with: json) as? [String: Any],

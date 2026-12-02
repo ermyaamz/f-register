@@ -44,6 +44,7 @@ class BlePeripheral(private val ctx: Context, private val cb: Callback) {
         private const val F_END = 0x01
         private const val F_START = 0x02
         private const val MAX_RECORD = 2_000_000
+        private const val MAX_PACKET = 512
     }
 
     private class Peer(val dev: BluetoothDevice) {
@@ -296,7 +297,9 @@ class BlePeripheral(private val ctx: Context, private val cb: Callback) {
     fun send(dev: BluetoothDevice, rec: ByteArray) {
         handler.post {
             val p = peers[dev.address] ?: return@post
-            val chunk = maxOf(20, p.mtu - 3) - 1
+            // An ATT value is at most 512 bytes. iPhones negotiate MTU 517, so mtu-3 (514) is too big
+            // and the iPhone gets cut-off packets (broken records, "protocol error").
+            val chunk = minOf(maxOf(20, p.mtu - 3), MAX_PACKET) - 1
             var off = 0
             do {
                 val n = minOf(chunk, rec.size - off)

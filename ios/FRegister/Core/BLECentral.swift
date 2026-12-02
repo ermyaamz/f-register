@@ -153,7 +153,8 @@ final class BLECentral: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     func send(_ record: Data) {
         guard ready, let p = peripheral else { return }
         let r = Data(record)
-        let chunk = max(20, p.maximumWriteValueLength(for: .withoutResponse)) - 1
+        // An ATT value is at most 512 bytes.
+        let chunk = min(512, max(20, p.maximumWriteValueLength(for: .withoutResponse))) - 1
         var off = 0
         repeat {
             let n = min(chunk, r.count - off)
