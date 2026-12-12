@@ -582,7 +582,7 @@ struct KeypadMatch: Identifiable, Hashable {
         return d
     }
 
-    static func find(_ typed: String, model: AppModel, counts: [String: Int]) -> [KeypadMatch] {
+    @MainActor static func find(_ typed: String, model: AppModel, counts: [String: Int]) -> [KeypadMatch] {
         let t = typed.filter(\.isNumber)
         guard t.count >= 2, t.count == typed.count else { return [] }
         var out: [(KeypadMatch, Int)] = []
