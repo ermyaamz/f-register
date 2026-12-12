@@ -30,18 +30,26 @@ final class ContactsMirror {
 
     /// Name, numbers and e-mails: a contact is written again only when one of them changed.
     nonisolated static func fingerprint(_ c: Contact) -> String {
-        ([c.name] + c.phones.map { "\($0.type):\($0.label ?? ""):\($0.n)" }.sorted() + c.emails.sorted()).joined(separator: "|")
+        ([c.name] + c.phones.map { "\($0.type):\($0.label ?? ""):\($0.n)" }.sorted() + c.emails.sorted()
+         + [c.photo.map { "photo:\($0.count):\($0.suffix(24))" } ?? ""]).joined(separator: "|")
     }
 
-    /// The changes that make the iPhone's copies match [contacts]: a contact with no number is not copied, nor one whose
-    /// numbers all belong to the owner's own iPhone contacts ([ownNumbers], keys); a copy whose contact is gone, lost its
-    /// numbers or now duplicates an own contact is removed.
-    nonisolated static func plan(_ contacts: [Contact], entries: [String: Entry], ownNumbers: Set<String>) -> Plan {
+    /// The changes that make the iPhone's copies match [contacts]. The owner's own iPhone contacts come first (owner,
+    /// 2026-12-12): a contact is copied only when none of its numbers is already in another contact (an own iPhone contact,
+    /// [ownNumbers], or one copied before it) and its name is not taken either ([ownNames]). A contact with no number is not
+    /// copied; a copy whose contact is gone, lost its numbers or now duplicates another contact is removed.
+    nonisolated static func plan(_ contacts: [Contact], entries: [String: Entry], ownNumbers: Set<String>, ownNames: Set<String> = []) -> Plan {
         var p = Plan()
         var wanted = Set<String>()
-        for c in contacts {
+        var takenNumbers = ownNumbers
+        var takenNames = ownNames
+        // Starred and longer-known (lower id) contacts win a shared number.
+        for c in contacts.sorted(by: { ($0.starred ? 0 : 1, $0.id) < ($1.starred ? 0 : 1, $1.id) }) {
             let keys = Set(c.phones.map { key($0.n) }.filter { !$0.isEmpty })
-            guard !keys.isEmpty, !keys.isSubset(of: ownNumbers) else { continue }
+            let name = normName(c.name)
+            guard !keys.isEmpty, keys.isDisjoint(with: takenNumbers), name.isEmpty || !takenNames.contains(name) else { continue }
+            takenNumbers.formUnion(keys)
+            if !name.isEmpty { takenNames.insert(name) }
             let id = String(c.id)
             wanted.insert(id)
             if let e = entries[id] {
@@ -116,8 +124,8 @@ final class ContactsMirror {
             guard status == .authorized || Self.isLimited(status) else { return }
             var state = Self.load()
             do {
-                let own = try self.ownNumbers(excluding: Set(state.entries.values.map(\.cn)))
-                let plan = Self.plan(contacts, entries: state.entries, ownNumbers: own)
+                let own = try self.own(excluding: Set(state.entries.values.map(\.cn)))
+                let plan = Self.plan(contacts, entries: state.entries, ownNumbers: own.numbers, ownNames: own.names)
                 if !plan.isEmpty { state = try self.apply(plan, state: state) }
                 Self.save(state)
                 let n = state.entries.count
@@ -133,15 +141,23 @@ final class ContactsMirror {
         return false
     }
 
-    /// Number keys of the owner's own iPhone contacts (everything but the copies).
-    nonisolated private func ownNumbers(excluding copies: Set<String>) throws -> Set<String> {
-        var out = Set<String>()
-        let req = CNContactFetchRequest(keysToFetch: [CNContactPhoneNumbersKey as CNKeyDescriptor])
-        try store.enumerateContacts(with: req) { c, _ in
+    /// A name as compared for duplicates: case, spacing and Arabic/Persian letter forms do not count.
+    nonisolated static func normName(_ s: String) -> String {
+        s.replacingOccurrences(of: "ي", with: "ی").replacingOccurrences(of: "ك", with: "ک").replacingOccurrences(of: "\u{200C}", with: " ")
+            .lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// Number keys and names of the owner's own iPhone contacts (everything but the copies).
+    nonisolated private func own(excluding copies: Set<String>) throws -> (numbers: Set<String>, names: Set<String>) {
+        var numbers = Set<String>(), names = Set<String>()
+        let keys = [CNContactPhoneNumbersKey, CNContactGivenNameKey, CNContactFamilyNameKey].map { $0 as CNKeyDescriptor }
+        try store.enumerateContacts(with: CNContactFetchRequest(keysToFetch: keys)) { c, _ in
             guard !copies.contains(c.identifier) else { return }
-            for p in c.phoneNumbers { let k = Self.key(p.value.stringValue); if !k.isEmpty { out.insert(k) } }
+            for p in c.phoneNumbers { let k = Self.key(p.value.stringValue); if !k.isEmpty { numbers.insert(k) } }
+            let n = Self.normName("\(c.givenName) \(c.familyName)")
+            if !n.isEmpty { names.insert(n) }
         }
-        return out
+        return (numbers, names)
     }
 
     nonisolated private func apply(_ plan: Plan, state: State) throws -> State {
@@ -156,7 +172,8 @@ final class ContactsMirror {
             req.addMember(m, to: group)
             added.append((String(c.id), m, Self.fingerprint(c)))
         }
-        let keys: [CNKeyDescriptor] = [CNContactGivenNameKey, CNContactFamilyNameKey, CNContactPhoneNumbersKey, CNContactEmailAddressesKey].map { $0 as CNKeyDescriptor }
+        let keys: [CNKeyDescriptor] = [CNContactGivenNameKey, CNContactFamilyNameKey, CNContactPhoneNumbersKey, CNContactEmailAddressesKey,
+                                       CNContactImageDataKey].map { $0 as CNKeyDescriptor }
         for c in plan.update {
             guard let e = state.entries[String(c.id)],
                   let found = try? store.unifiedContact(withIdentifier: e.cn, keysToFetch: keys),
@@ -200,5 +217,7 @@ final class ContactsMirror {
             return CNLabeledValue(label: label, value: CNPhoneNumber(stringValue: p.n))
         }
         m.emailAddresses = c.emails.map { CNLabeledValue(label: CNLabelOther, value: $0 as NSString) }
+        // The Android photo, so an incoming call (CallKit) shows the caller's picture.
+        m.imageData = c.photo.flatMap { Data(base64Encoded: $0) }
     }
 }

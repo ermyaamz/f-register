@@ -5,6 +5,9 @@ import TetherCore
 
 struct LinkView: View {
     @Environment(\.appModel) private var model
+    @Environment(\.dismiss) private var dismiss
+    /// Shown as a sheet from the status strip (iOS 18+), with a Done button once paired.
+    var inSheet = false
     @State private var scanning = false
     @State private var confirmUnpair = false
     @State private var reporting = false
@@ -28,7 +31,7 @@ struct LinkView: View {
                         HStack(spacing: 14) {
                             Image(systemName: model.linkState.isConnected ? "antenna.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right.slash")
                                 .font(.system(size: 34))
-                                .foregroundStyle(model.linkState.isConnected ? .teal : .secondary)
+                                .foregroundStyle(model.linkState.isConnected ? .green : .secondary)
                                 .frame(width: 48)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(model.peerName).font(.headline)
@@ -50,7 +53,7 @@ struct LinkView: View {
                             LabeledContent {
                                 HStack(spacing: 6) { SimStatus(sim: sim, showName: false); Text(sim.carrier) }
                             } label: {
-                                Text("SIM \(sim.slot + 1) · \(sim.name)")
+                                Text(verbatim: model.simTitle(sim))
                             }
                         }
                     }
@@ -61,7 +64,7 @@ struct LinkView: View {
                         if s.sims.count > 1, let current = model.net?.dataSub {
                             Picker(selection: Binding(get: { current }, set: { model.setDataSim($0) })) {
                                 ForEach(s.sims) { sim in
-                                    Text("SIM \(sim.slot + 1) · \(sim.name)").tag(sim.sub)
+                                    Text(verbatim: model.simTitle(sim)).tag(sim.sub)
                                 }
                             } label: {
                                 Label {
@@ -187,6 +190,11 @@ struct LinkView: View {
             #endif
             }
             .navigationTitle("Link")
+            .toolbar {
+                if inSheet && model.isPaired {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) }
+                }
+            }
             .navigationDestination(isPresented: $reporting) { ProblemReportView() }
             .onAppear { model.refreshNet() }
             .onChangeCompat(of: model.linkState.isConnected) { up in if up { model.refreshNet() } }
@@ -746,7 +754,7 @@ struct PhoneToolsSection: View {
                 }
                 if status.sims.count > 1 {
                     Picker("SIM", selection: Binding(get: { chosenSub ?? -1 }, set: { sub = $0 })) {
-                        ForEach(status.sims) { sim in Text("SIM \(sim.slot + 1) · \(sim.name)").tag(sim.sub) }
+                        ForEach(status.sims) { sim in Text(verbatim: model.simTitle(sim)).tag(sim.sub) }
                     }
                 }
                 if model.ussdPending {
@@ -793,16 +801,14 @@ struct NetToggle: View {
     @ViewBuilder private var bodyContent: some View {
         Toggle(isOn: Binding(get: { value ?? false }, set: { model.setNet(what, on: $0) })) {
             Label {
-                HStack(spacing: 8) {
-                    Text(title)
-                    if model.netPending == what { ProgressView().controlSize(.small) }
-                }
+                Text(title)
             } icon: {
                 Image(systemName: icon)
             }
         }
         .tint(.green)
-        .disabled(value == nil || model.netPending != nil || !model.linkState.isConnected)
+        // No spinner and no grey-out while the phone switches (owner, 2026-12-12): only this switch waits.
+        .disabled(value == nil || model.netPending == what || !model.linkState.isConnected)
     }
 }
 

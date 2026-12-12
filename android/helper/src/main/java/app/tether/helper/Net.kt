@@ -216,8 +216,10 @@ object Net {
         when (what) {
             "data" -> {
                 sh("svc", "data", if (on) "enable" else "disable")
-                // Read back until the phone shows it (some take a few seconds), so the reply carries the new state.
-                for (i in 0 until 12) { if (dataOn() == on) break; Thread.sleep(250) }
+                // Read back until the phone shows it, so the reply carries the new state: through the phone service
+                // (no process per read, every 75 ms), the settings only when that service cannot be asked.
+                val sub = dataSub()
+                for (i in 0 until 40) { if ((userDataEnabled(sub) ?: dataOn(sub)) == on) break; Thread.sleep(75) }
                 null
             }
             "hotspot" -> tether(TETHERING_WIFI, on)

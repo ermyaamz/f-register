@@ -38,7 +38,9 @@ final class Router {
     var tab: Tab = .messages
     var openThread: Int64?
 
-    enum Tab: Hashable { case recents, contacts, keypad, messages, link }
+    enum Tab: Hashable { case recents, contacts, keypad, messages, link, search }
+    /// The tab under the Link sheet (iOS 18+: Link is a sheet opened from the status strip, not a tab).
+    var lastTab: Tab = .recents
 
     func open(thread: Int64) {
         tab = .messages
@@ -125,6 +127,9 @@ struct TetherApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @Environment(\.scenePhase) private var phase
 
+    /// Before anything reads a setting: a fresh install gets back the pins, spam choices and settings it had.
+    init() { SettingsBackup.restoreIfFresh() }
+
     var body: some Scene {
         WindowGroup {
             // As the unit tests' host the app shows nothing: the tests drive the model, not the screens.
@@ -141,6 +146,7 @@ struct TetherApp: App {
             .onContinueUserActivity("INStartAudioCallIntent") { Router.shared.continueActivity($0) }
             .onChangeCompat(of: phase) { p in
                 AppModel.shared.appActive = p == .active
+                if p == .background { SettingsBackup.save() }
                 if p == .active {
                     let m = AppModel.shared
                     m.calls.checkCallKit()

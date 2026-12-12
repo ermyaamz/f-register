@@ -157,10 +157,11 @@ struct ContactRow: View {
             ContactDetailView(contact: contact)
         } label: {
             HStack(spacing: 12) {
-                Avatar(name: contact.name, photo: contact.photo, size: 36)
-                Text(contact.name)
+                Avatar(name: contact.name, photo: contact.photo, size: 45)
+                Text(verbatim: contact.name).font(.system(size: 17, weight: .semibold)).lineLimit(1)
                 if contact.starred { Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow) }
             }
+            .padding(.vertical, 4)
         }
         .accessibilityIdentifier("contact.\(contact.id)")
         .contextMenu {
@@ -182,12 +183,13 @@ struct ContactRow: View {
                 } label: { Label("Call", systemImage: "phone.fill") }.tint(.green)
             }
         }
+        // Owner, 2026-12-12: swiping either way calls (Message stays in the long-press menu).
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             if let p = contact.phones.first {
                 Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    message(p.n)
-                } label: { Label("Message", systemImage: "message.fill") }.tint(.blue)
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    model.call(p.n, rememberedFor: p.n)
+                } label: { Label("Call", systemImage: "phone.fill") }.tint(.green)
             }
         }
     }
@@ -282,48 +284,90 @@ struct ContactDetailView: View {
     var body: some View { WithPerceptionTracking { bodyContent } }
 
     @ViewBuilder private var bodyContent: some View {
+        // iOS 26 contact poster: a soft gradient, a big glassy avatar, the name, four round buttons and translucent cards.
         List {
             Section {
-                VStack(spacing: 10) {
-                    Avatar(name: title, photo: card?.thumbnailImageData?.base64EncodedString() ?? contact.photo, size: 96)
-                    Text(title).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
-                    if let sub = subtitle { Text(sub).font(.subheadline).foregroundStyle(.secondary) }
+                VStack(spacing: 14) {
+                    PosterAvatar(name: title, photo: card?.thumbnailImageData?.base64EncodedString() ?? contact.photo, size: 224)
+                    Text(verbatim: title).font(.system(size: 24, weight: .bold)).foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                    if let sub = subtitle { Text(verbatim: sub).font(.subheadline).foregroundStyle(.white.opacity(0.7)) }
+                    HStack(spacing: 8) {
+                        PosterButton(icon: "message.fill", label: "Message", enabled: first != nil) { if let first { openThread(first) } }
+                        PosterButton(icon: "phone.fill", label: "Call", enabled: first != nil && model.linkState.isConnected) {
+                            if let first { model.call(first, rememberedFor: first) }
+                        }
+                        PosterButton(icon: "video.fill", label: "FaceTime", enabled: first != nil) {
+                            if let first, let u = URL(string: "facetime://" + PhoneNumber.digits(first)) { UIApplication.shared.open(u) }
+                        }
+                        PosterButton(icon: "envelope.fill", label: "Mail", enabled: !emails.isEmpty) {
+                            if let e = emails.first, let u = URL(string: "mailto:" + e) { UIApplication.shared.open(u) }
+                        }
+                    }
+                    .padding(.top, 2)
                 }
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 6, trailing: 0))
             }
             CallHistorySection(history: history)
             Section {
                 ForEach(contact.phones, id: \.self) { p in
-                    HStack {
-                        VStack(alignment: .leading) {
-                            Group {
-                                if let label = p.label, !label.trimmingCharacters(in: .whitespaces).isEmpty { Text(verbatim: label) }
-                                else { Text(LocalizedStringKey(p.type.capitalized)) }
+                    Button { model.call(p.n, rememberedFor: p.n) } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Group {
+                                    if let label = p.label, !label.trimmingCharacters(in: .whitespaces).isEmpty { Text(verbatim: label) }
+                                    else { Text(LocalizedStringKey(p.type.lowercased())) }
+                                }
+                                .font(.system(size: 15))
+                                Text(model.formatted(p.n)).font(.system(size: 17)).environment(\.layoutDirection, .leftToRight)
                             }
-                            .font(.caption).foregroundStyle(.secondary)
-                            Text(model.formatted(p.n)).environment(\.layoutDirection, .leftToRight)
+                            Spacer()
+                            Image(systemName: "phone.fill").font(.system(size: 15)).accessibilityLabel(Text("Call"))
                         }
-                        Spacer()
-                        Button { openThread(p.n) } label: { Image(systemName: "message.fill").accessibilityLabel(Text("Message")) }.buttonStyle(.borderless)
-                        Button { model.call(p.n, rememberedFor: p.n) } label: { Image(systemName: "phone.fill").accessibilityLabel(Text("Call")) }
-                            .buttonStyle(.borderless).padding(.leading, 12)
+                        .foregroundStyle(.white)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button { model.call(p.n, rememberedFor: p.n) } label: { Label("Call", systemImage: "phone") }
+                        Button { openThread(p.n) } label: { Label("Message", systemImage: "message") }
+                        Button { UIPasteboard.general.string = p.n } label: { Label("Copy", systemImage: "doc.on.doc") }
+                    }
+                    .listRowBackground(Poster.card)
+                }
+            }
+            .listRowSeparatorTint(.white.opacity(0.15))
+            if !emails.isEmpty {
+                Section {
+                    ForEach(emails, id: \.self) { e in
+                        Button { if let u = URL(string: "mailto:" + e) { UIApplication.shared.open(u) } } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("email").font(.system(size: 15))
+                                    Text(verbatim: e).font(.system(size: 17))
+                                }
+                                Spacer()
+                                Image(systemName: "envelope.fill").font(.system(size: 14))
+                            }
+                            .foregroundStyle(.white).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .listRowBackground(Poster.card)
                     }
                 }
-                ForEach(emails, id: \.self) { e in
-                    VStack(alignment: .leading) {
-                        Text("Email").font(.caption).foregroundStyle(.secondary)
-                        Text(e)
-                    }
-                }
+                .listRowSeparatorTint(.white.opacity(0.15))
             }
             if let card { iPhoneDetails(card) }
             Section {
-                Button("Share Contact") { ContactShare.present([contact]) }
+                Button("Share Contact") { ContactShare.present([contact]) }.foregroundStyle(.white).listRowBackground(Poster.card)
                 if card != nil {
                     Button("Show iPhone Contact") { if let id = card?.identifier { fullCard = IPhoneCard.full(id) } }
+                        .foregroundStyle(.white).listRowBackground(Poster.card)
                 }
             }
+            .listRowSeparatorTint(.white.opacity(0.15))
             if !contact.phones.isEmpty {
                 Section {
                     // Like Contacts: one row for the whole contact (all of its numbers).
@@ -332,13 +376,17 @@ struct ContactDetailView: View {
                         if blocked { for p in contact.phones where model.isBlocked(p.n) { model.setBlocked(p.n, false) } }
                         else { confirmBlock = true }
                     } label: {
-                        Text(blocked ? "Unblock this Caller" : "Block this Caller").foregroundStyle(blocked ? Color.accentColor : .red)
+                        Text(blocked ? "Unblock this Caller" : "Block this Caller").foregroundStyle(blocked ? Color.white : .red)
                     }
                     .disabled(!model.linkState.isConnected)
                     .accessibilityIdentifier("contact.block")
+                    .listRowBackground(Poster.card)
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Poster.gradient.ignoresSafeArea())
+        .environment(\.colorScheme, .dark)
         .accessibilityIdentifier("contact.detail")
         .confirmationDialog(contact.name, isPresented: $confirmBlock, titleVisibility: .visible) {
             Button("Block Contact", role: .destructive) { for p in contact.phones { model.setBlocked(p.n, true) } }
@@ -369,10 +417,10 @@ struct ContactDetailView: View {
         .task(id: contact.phones.map(\.n)) { card = await IPhoneCard.find(numbers: contact.phones.map(\.n)) }
     }
 
-    private var title: String {
-        if let card, let n = CNContactFormatter.string(from: card, style: .fullName), !n.isEmpty { return n }
-        return contact.name
-    }
+    /// The name of the row that was tapped. An iPhone contact with the same number (another name) only lends its photo
+    /// and details: "Parsa مداد رنگی" opened as "Parsa" before (owner, 2026-12-12).
+    private var title: String { contact.name.isEmpty ? (card.flatMap { CNContactFormatter.string(from: $0, style: .fullName) } ?? "") : contact.name }
+    private var first: String? { contact.phones.first?.n }
 
     private var subtitle: String? {
         guard let card else { return nil }
@@ -392,6 +440,7 @@ struct ContactDetailView: View {
         let bday = c.birthday.flatMap(Self.birthday)
         if bday != nil || !addresses.isEmpty || !urls.isEmpty {
             Section {
+                Group {
                 if let bday {
                     VStack(alignment: .leading) { Text("Birthday").font(.caption).foregroundStyle(.secondary); Text(bday) }
                 }
@@ -404,6 +453,8 @@ struct ContactDetailView: View {
                         if let url = URL(string: u.contains("://") ? u : "https://" + u) { Link(u, destination: url) } else { Text(u) }
                     }
                 }
+                }
+                .listRowBackground(Poster.card)
             }
         }
     }
@@ -560,5 +611,64 @@ struct EditContactView: View {
                 emails = contact.emails.map { EmailRow(address: $0) }
             }
         }
+    }
+}
+
+/// iOS 26 contact poster colours (owner's screenshot, 2026-12-12).
+enum Poster {
+    static let gradient = LinearGradient(colors: [Color(red: 0.43, green: 0.46, blue: 0.57), Color(red: 0.29, green: 0.25, blue: 0.44),
+                                                  Color(red: 0.19, green: 0.14, blue: 0.30)],   // theme: ok, contact poster
+                                         startPoint: .top, endPoint: .bottom)
+    static let card = Color(red: 0.29, green: 0.23, blue: 0.45).opacity(0.8)   // theme: ok, contact poster card
+    static let button = Color(red: 0.38, green: 0.31, blue: 0.56)   // theme: ok, contact poster button
+}
+
+/// The poster's big avatar: a photo, or large initials on frosted glass with a light rim.
+struct PosterAvatar: View {
+    let name: String
+    let photo: String?
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let photo, let data = Data(base64Encoded: photo), let img = UIImage(data: data) {
+                Image(uiImage: img).resizable().scaledToFill()
+            } else {
+                ZStack {
+                    Circle().fill(.white.opacity(0.1))
+                    if let t = AvatarImage.initials(name) {
+                        Text(verbatim: t).font(.system(size: size * 0.42, weight: .regular)).foregroundStyle(.white)
+                    } else {
+                        Image(systemName: "person.fill").font(.system(size: size * 0.45)).foregroundStyle(.white)
+                    }
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .overlay(Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.08), .white.opacity(0.3)],
+                                                      startPoint: .top, endPoint: .bottom), lineWidth: 1.5))
+        .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
+    }
+}
+
+/// One of the poster's round buttons (message, call, video, mail).
+struct PosterButton: View {
+    let icon: String
+    let label: LocalizedStringKey
+    var enabled = true
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 22, weight: .medium)).foregroundStyle(.white)
+                .frame(width: 62, height: 62)
+                .background(Poster.button, in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 1))
+        }
+        .buttonStyle(PressScale())
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.45)
+        .accessibilityLabel(Text(label))
     }
 }

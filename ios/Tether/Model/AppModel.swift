@@ -88,8 +88,16 @@ final class AppModel {
     @PerceptionIgnored lazy var audio = CallAudio(model: self, link: link)
 
     private(set) var linkState: TetherLink.State = .unpaired
-    private(set) var data: Snapshot
-    var status: StatusBody? { data.lastStatus }
+    /// Every change bumps `dataRev`, which keys the caches below (conversations, threads, unread) so a render does not
+    /// regroup thousands of texts.
+    private(set) var data: Snapshot { didSet { dataRev &+= 1 } }
+    @PerceptionIgnored private(set) var dataRev = 0
+    /// The Android phone's status lives apart from `data`: a battery / signal push then redraws only the views that show it.
+    private(set) var statusNow: StatusBody?
+    var status: StatusBody? { statusNow }
+    @PerceptionIgnored private var convCache: (rev: Int, list: [Conversation], byThread: [Int64: [Sms]], byKey: [String: Int64])?
+    @PerceptionIgnored private var unreadCache: (rev: Int, spam: Int, n: Int)?
+    @PerceptionIgnored private var writtenCache: (rev: Int, set: Set<Int64>)?
     private var hasLiveStatus = false
     var liveStatus: StatusBody? { hasLiveStatus || Self.demoLinked ? status : nil }
     var firstCallChecks: Int {
@@ -162,6 +170,7 @@ final class AppModel {
         extensionPort = LinkExtensionPort(link: link)
         link.delegate = LinkBridge.shared
         link.log = { msg in NSLog("[link] %@", msg); LinkJournal.shared.add(msg) }
+        statusNow = data.lastStatus
         rebuildIndex()
         registerExtensions()
         #if DEBUG
@@ -173,11 +182,11 @@ final class AppModel {
 
     #if DEBUG
     func injectDemo(sms: [Sms], contacts: [Contact], recents: [CallEntry], status: StatusBody, lists: BlockLists? = nil) {
-        data.sms = sms; data.contacts = contacts; data.recents = recents; data.lastStatus = status; data.lists = lists
+        data.sms = sms; data.contacts = contacts; data.recents = recents; statusNow = status; data.lists = lists
         rebuildIndex()
         if AppModel.demoLinked {
             if ProcessInfo.processInfo.arguments.contains("-TetherDemoSearching") {
-                data.lastStatus = nil
+                statusNow = nil
                 linkState = .searching
             } else {
                 linkState = .connected(transport: "l2cap")
@@ -212,30 +221,54 @@ final class AppModel {
 
     // MARK: derived data
 
-    var conversations: [Conversation] {
+    /// Grouped once per change of `data` (reading `data` keeps views observing it).
+    private var grouped: (list: [Conversation], byThread: [Int64: [Sms]], byKey: [String: Int64]) {
+        let d = data
+        if let c = convCache, c.rev == dataRev { return (c.list, c.byThread, c.byKey) }
         var byThread: [Int64: [Sms]] = [:]
-        for m in data.sms { byThread[m.thread, default: []].append(m) }
-        return byThread.compactMap { thread, msgs in
-            guard let last = msgs.max(by: { $0.date < $1.date }) else { return nil }
-            let seen = data.readUpTo[thread] ?? 0
+        var byKey: [String: Int64] = [:]
+        for m in d.sms {
+            byThread[m.thread, default: []].append(m)
+            let k = PhoneNumber.matchKey(m.addr)
+            if !k.isEmpty { byKey[k] = m.thread }
+        }
+        for (t, msgs) in byThread { byThread[t] = msgs.sorted { ($0.date, $0.id) < ($1.date, $1.id) } }
+        let list = byThread.compactMap { thread, msgs -> Conversation? in
+            guard let last = msgs.last else { return nil }
+            let seen = d.readUpTo[thread] ?? 0
             let unread = msgs.filter { $0.incoming && !$0.read && $0.id > seen }.count
             return Conversation(thread: thread, address: last.addr, last: last, unread: unread)
         }.sorted { $0.last.date > $1.last.date }
+        convCache = (dataRev, list, byThread, byKey)
+        return (list, byThread, byKey)
     }
+
+    var conversations: [Conversation] { grouped.list }
 
     /// Unread texts outside Spam (Spam's never count, as on the iPhone).
     var unreadTotal: Int {
+        let list = grouped.list
+        if let u = unreadCache, u.rev == dataRev, u.spam == SpamFilter.rev { return u.n }
         let written = writtenThreads
-        return conversations.reduce(0) { $0 + ($1.unread > 0 && !isSpam($1, written: written) ? $1.unread : 0) }
+        let n = list.reduce(0) { $0 + ($1.unread > 0 && !isSpam($1, written: written) ? $1.unread : 0) }
+        unreadCache = (dataRev, SpamFilter.rev, n)
+        return n
     }
 
-    func messages(thread: Int64) -> [Sms] {
-        data.sms.filter { $0.thread == thread }.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
+    /// Threads the owner has sent a text in (a real conversation, never spam).
+    var writtenThreads: Set<Int64> {
+        let d = data
+        if let w = writtenCache, w.rev == dataRev { return w.set }
+        let s = Set(d.sms.lazy.filter { $0.box == 2 }.map(\.thread))
+        writtenCache = (dataRev, s)
+        return s
     }
+
+    func messages(thread: Int64) -> [Sms] { grouped.byThread[thread] ?? [] }
 
     func thread(for address: String) -> Int64? {
         let key = PhoneNumber.matchKey(address)
-        return data.sms.last(where: { PhoneNumber.matchKey($0.addr) == key })?.thread
+        return key.isEmpty ? nil : grouped.byKey[key]
     }
 
     func name(for number: String) -> String? { nameIndex[PhoneNumber.matchKey(number)] }
@@ -271,7 +304,7 @@ final class AppModel {
     /// The SIM's own name ("Personal", "Work"), only when there are two SIMs (with one it says nothing).
     func simName(_ sub: Int?) -> String? {
         guard sims.count > 1, let sub, let sim = sims.first(where: { $0.sub == sub }) else { return nil }
-        return sim.name.isEmpty ? String(localized: "SIM \(sim.slot + 1)") : sim.name
+        return simTitle(sim)
     }
 
     func markRead(thread: Int64) {
@@ -425,9 +458,11 @@ final class AppModel {
     /// Unit tests only: sees each message `send` hands to the link (type, body, expects a reply, request id).
     @PerceptionIgnored var sentForTests: ((String, any Encodable, Bool, Int) -> Void)?
 
-    private func persist() { if !AppModel.demoMode && !AppModel.runningTests { store.save(data) } }
+    private func persist() { if !AppModel.demoMode && !AppModel.runningTests { store.save(withStatus) } }
     /// Saved at once (the outbox of a text sent from a notification must survive the app being suspended).
-    func persistNow() { if !AppModel.demoMode && !AppModel.runningTests { store.saveNow(data) } }
+    func persistNow() { if !AppModel.demoMode && !AppModel.runningTests { store.saveNow(withStatus) } }
+    /// What is written to disk: `data` plus the last status (kept apart in memory).
+    private var withStatus: Snapshot { var s = data; s.lastStatus = statusNow; return s }
 
     /// Unit tests only: start from the given snapshot with no sync in progress.
     func resetForTests(_ snapshot: Snapshot = Snapshot()) {
@@ -436,6 +471,7 @@ final class AppModel {
         linkState = .unpaired; hasLiveStatus = false; sentForTests = nil; pendingRead = [:]
         activeCalls = [:]; remoteCalls = []; extensionPort.inCall = false
         data = snapshot
+        statusNow = snapshot.lastStatus
         pendingIds = SyncIds(sms: [], calls: []); incomingContacts = []; contactsPageStart = true
         smsIndex = [:]; pendingSms = [:]; incrementalSync = false
         net = nil; netPending = nil; ussdResult = nil; ussdPending = false; finding = false; phoneToolError = nil
@@ -451,6 +487,7 @@ final class AppModel {
     func pair(_ code: PairingCode) {
         lastError = nil
         data = Snapshot()
+        statusNow = nil
         store.wipe()
         rebuildIndex()
         link.pair(with: code)
@@ -459,6 +496,7 @@ final class AppModel {
     func unpair() {
         link.unpair()
         data = Snapshot()
+        statusNow = nil
         store.wipe()
         rebuildIndex()
     }
@@ -641,8 +679,38 @@ final class AppModel {
         send(MsgType.netGet, Empty(), expectReply: true)
     }
 
+    /// The switch flipped before the Android phone answered (put back if it fails).
+    @PerceptionIgnored private var netUndo: (what: String, was: Bool?, want: Bool)?
+
+    private func netValue(_ what: String) -> Bool? {
+        switch what {
+        case "data": net?.data
+        case "hotspot": net?.hotspot
+        case "bt": net?.bt
+        case "airplane": net?.airplane
+        case "share": net?.share
+        default: nil
+        }
+    }
+
+    private func setNetValue(_ what: String, _ v: Bool?) {
+        guard var n = net else { return }
+        switch what {
+        case "data": n.data = v
+        case "hotspot": n.hotspot = v
+        case "bt": n.bt = v
+        case "airplane": n.airplane = v
+        case "share": n.share = v
+        default: return
+        }
+        net = n
+    }
+
     func setNet(_ what: String, on: Bool) {
         guard linkState.isConnected else { return }
+        // Owner, 2026-12-12: the switch moves at once (like Control Center); it goes back only if the phone says no.
+        netUndo = (what, netValue(what), on)
+        setNetValue(what, on)
         netPending = what
         net?.err = nil
         send(MsgType.netSet, NetSet(what: what, on: on), expectReply: true)
@@ -752,20 +820,20 @@ final class AppModel {
 
     /// The Android phone's "mute its own microphone during bridged calls"; shown at once, confirmed by its next status.
     func setPhoneMicMute(_ on: Bool) {
-        guard linkState.isConnected, var st = data.lastStatus, st.helper.micMute != nil else { return }
+        guard linkState.isConnected, var st = statusNow, st.helper.micMute != nil else { return }
         send(MsgType.audioSet, AudioSet(micMute: on))
         st.helper.micMute = on
-        data.lastStatus = st
+        statusNow = st
     }
 
     /// The Android phone's "its own microphone during bridged calls" ("auto", "mute", "open"; Android builds that report
     /// `helper.mic`); shown at once, confirmed by its next status.
     func setPhoneMic(_ mic: String) {
-        guard linkState.isConnected, var st = data.lastStatus, st.helper.mic != nil else { return }
+        guard linkState.isConnected, var st = statusNow, st.helper.mic != nil else { return }
         send(MsgType.audioSet, AudioSet(mic: mic))
         st.helper.mic = mic
         st.helper.micMute = mic == "mute"
-        data.lastStatus = st
+        statusNow = st
     }
 
     func runSelftest() {
@@ -819,9 +887,10 @@ final class AppModel {
             switch h.t {
             case MsgType.status:
                 // Kept in memory; saved with the next real change (a full snapshot write per status was wasted).
-                data.lastStatus = try Control.body(StatusBody.self, from: payload)
-                hasLiveStatus = true
-                extensions.peerCaps(data.lastStatus?.caps)   // absent (older Android builds): no extensions
+                let st = try Control.body(StatusBody.self, from: payload)
+                if st != statusNow { statusNow = st }
+                if !hasLiveStatus { hasLiveStatus = true }
+                extensions.peerCaps(st.caps)   // absent (older Android builds): no extensions
             case MsgType.smsBatch:
                 let b = try Control.body(SmsBatch.self, from: payload)
                 let recent = Int64(Date().addingTimeInterval(-6 * 3600).timeIntervalSince1970 * 1000)
@@ -969,9 +1038,18 @@ final class AppModel {
                     old.err = st.err
                     if let s = st.share { old.share = s; old.proxy = st.proxy }
                     net = old
-                } else { net = st }
+                    if h.re != nil, let u = netUndo { setNetValue(u.what, u.was) }
+                } else {
+                    net = st
+                    // The phone said yes but had not shown the change yet: keep the switch where the owner put it and
+                    // read again in a moment.
+                    if h.re != nil, let u = netUndo, st.err == nil, netValue(u.what) != u.want {
+                        setNetValue(u.what, u.want)
+                        Task { @MainActor [weak self] in try? await Task.sleep(for: .seconds(2)); self?.refreshNet() }
+                    }
+                }
                 // (A state pushed because the other client flipped a switch must not clear our own pending one.)
-                if h.re != nil { netPending = nil }
+                if h.re != nil { netPending = nil; netUndo = nil }
             case MsgType.ussdResult:
                 receivedUssd(try Control.body(UssdResult.self, from: payload))
             case MsgType.phoneFinding:
@@ -980,7 +1058,7 @@ final class AppModel {
                 if let e = f.err { phoneToolError = e }
             case MsgType.ringerResult:
                 let r = try Control.body(RingerResult.self, from: payload)
-                if let m = r.mode, var st = data.lastStatus { st.ringer = m; data.lastStatus = st }
+                if let m = r.mode, var st = statusNow { st.ringer = m; statusNow = st }
                 if let e = r.err { phoneToolError = e }
             case MsgType.selftestResult:
                 selftest = try Control.body(SelftestResult.self, from: payload)

@@ -32,26 +32,49 @@ struct RootView: View {
             ReturnToCallBanner()
             RemoteCallBanner()
             if model.isPaired || router.tab != .link { StatusStrip() }
-            TabView(selection: $router.tab) {
-                RecentsView()
-                    .tabItem { Label("Recents", systemImage: "clock") }
-                    .badge(model.missedCount)
-                    .tag(Router.Tab.recents)
-                ContactsView()
-                    .tabItem { Label("Contacts", systemImage: "person.crop.circle") }
-                    .tag(Router.Tab.contacts)
-                KeypadView()
-                    .tabItem { Label("Keypad", systemImage: "circle.grid.3x3.fill") }
-                    .tag(Router.Tab.keypad)
-                MessagesView()
-                    .tabItem { Label("Messages", systemImage: "message") }
-                    .badge(model.unreadTotal)
-                    .tag(Router.Tab.messages)
-                LinkView()
-                    .tabItem { Label("Link", systemImage: "antenna.radiowaves.left.and.right") }
-                    .tag(Router.Tab.link)
+            if #available(iOS 18, *) {
+                // Like Phone on iOS 26: Calls, Contacts, Keypad (+ Messages) and a separate Search button. Link is a sheet
+                // opened by tapping the status strip.
+                TabView(selection: Binding(get: { router.tab == .link ? router.lastTab : router.tab },
+                                           set: { router.tab = $0; router.lastTab = $0 })) {
+                    Tab("Calls", systemImage: "clock.fill", value: Router.Tab.recents) { RecentsView() }
+                        .badge(model.missedCount)
+                    Tab("Contacts", systemImage: "person.crop.circle.fill", value: Router.Tab.contacts) { ContactsView() }
+                    Tab("Keypad", systemImage: "circle.grid.3x3.fill", value: Router.Tab.keypad) { KeypadView() }
+                    Tab("Messages", systemImage: "message.fill", value: Router.Tab.messages) { MessagesView() }
+                        .badge(model.unreadTotal)
+                    Tab(value: Router.Tab.search, role: .search) { SearchView() }
+                }
+                .sheet(isPresented: Binding(get: { router.tab == .link }, set: { if !$0 && router.tab == .link { router.tab = router.lastTab } })) {
+                    LinkView(inSheet: true)
+                        .environment(\.appModel, AppModel.shared).environment(\.router, Router.shared)
+                        .interactiveDismissDisabled(!model.isPaired)
+                        .preferredColorScheme(.dark)
+                        .tint(Color("AccentColor"))
+                }
+            } else {
+                TabView(selection: $router.tab) {
+                    RecentsView()
+                        .tabItem { Label("Calls", systemImage: "clock.fill") }
+                        .badge(model.missedCount)
+                        .tag(Router.Tab.recents)
+                    ContactsView()
+                        .tabItem { Label("Contacts", systemImage: "person.crop.circle.fill") }
+                        .tag(Router.Tab.contacts)
+                    KeypadView()
+                        .tabItem { Label("Keypad", systemImage: "circle.grid.3x3.fill") }
+                        .tag(Router.Tab.keypad)
+                    MessagesView()
+                        .tabItem { Label("Messages", systemImage: "message.fill") }
+                        .badge(model.unreadTotal)
+                        .tag(Router.Tab.messages)
+                    LinkView()
+                        .tabItem { Label("Link", systemImage: "antenna.radiowaves.left.and.right") }
+                        .tag(Router.Tab.link)
+                }
             }
         }
+        .onChangeCompat(of: router.tab) { t in if t != .link { router.lastTab = t } }
         .overlay(alignment: .bottom) {
             if let err = model.lastError {
                 Text(err)
@@ -172,17 +195,36 @@ struct StatusStrip: View {
             Text(stateText).font(.caption.weight(.semibold))
             Spacer(minLength: 4)
             if let s = model.status, model.linkState.isConnected || AppModel.demoMode {
-                ForEach(s.sims) { sim in SimStatus(sim: sim, showName: s.sims.count > 1) }
-                HStack(spacing: 2) {
-                    Image(systemName: s.charging ? "battery.100.bolt" : batteryIcon(s.battery))
-                    Text("\(s.battery)%").font(.caption2.monospacedDigit())
+                ForEach(s.sims) { sim in
+                    SimStatus(sim: sim, showName: s.sims.count > 1, title: model.simTitle(sim), color: model.carrier(sim).color,
+                              showNet: showNet(sim))
                 }
-                .foregroundStyle(s.battery <= 15 && !s.charging ? .red : .secondary)
+                HStack(spacing: 3) {
+                    // Battery icon green (red when low), the percentage white (owner, 2026-12-12).
+                    Image(systemName: s.charging ? "battery.100.bolt" : batteryIcon(s.battery))
+                        .foregroundStyle(s.battery <= 15 && !s.charging ? Color.red : Color.green)
+                    Text("\(s.battery)%").font(.caption2.weight(.semibold).monospacedDigit()).foregroundStyle(.white)
+                }
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
         .background(stripBackground)
+        .contentShape(Rectangle())
+        // Link lives behind the strip (iOS 18+): a tap opens it.
+        .onTapGesture { Router.shared.tab = .link }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(Text("Opens Link"))
+        .onAppear { if model.linkState.isConnected && model.net == nil { model.refreshNet() } }
+        .onChangeCompat(of: model.linkState.isConnected) { up in if up { model.refreshNet() } }
+    }
+
+    /// The network type (LTE, 5G…) only next to the SIM whose mobile data is on; none when data is off.
+    private func showNet(_ sim: SimInfo) -> Bool {
+        guard let n = model.net else { return true }
+        guard n.data == true else { return false }
+        guard let d = n.dataSub else { return true }
+        return d == sim.sub
     }
 
     private var dotColor: Color {
@@ -227,13 +269,16 @@ struct StatusStrip: View {
 struct SimStatus: View {
     let sim: SimInfo
     var showName = true
+    var title: String? = nil
+    var color: Color = .secondary
+    var showNet = true
 
     var body: some View {
         HStack(spacing: 3) {
-            if showName { Text(sim.name).font(.caption2).lineLimit(1) }
+            if showName { Text(verbatim: title ?? sim.name).font(.caption2.weight(.semibold)).foregroundStyle(color).lineLimit(1) }
             if sim.hasService {
                 SignalBars(level: sim.signal)
-                if let n = sim.net { Text(n).font(.caption2.weight(.semibold)) }
+                if showNet, let n = sim.net { Text(n).font(.caption2.weight(.semibold)) }
                 if sim.roaming == true { Text("R").font(.caption2.weight(.bold)).foregroundStyle(.orange) }
             } else {
                 Text(sim.service == "emergency" ? "SOS" : String(localized: "No service")).font(.caption2).foregroundStyle(.secondary)
@@ -268,7 +313,7 @@ struct Avatar: View {
                 Image(uiImage: img).resizable().scaledToFill()
             } else {
                 ZStack {
-                    LinearGradient(colors: [Color(red: 0.65, green: 0.67, blue: 0.72), Color(red: 0.52, green: 0.54, blue: 0.58)],   // theme: ok, Apple's contact-avatar grey
+                    LinearGradient(colors: [Color(red: 0.36, green: 0.34, blue: 0.43), Color(red: 0.22, green: 0.18, blue: 0.33)],   // theme: ok, iOS 26 Phone avatar
                                    startPoint: .top, endPoint: .bottom)
                     if let text = AvatarImage.initials(name) {
                         Text(text).font(.system(size: size * 0.42, weight: .medium)).foregroundStyle(.white)
@@ -283,6 +328,34 @@ struct Avatar: View {
     }
 }
 
+/// A compact SIM switch for the message composer: the chosen SIM's card in its carrier colour; a tap switches to the
+/// other SIM (the text field says which one sends).
+struct SimToggle: View {
+    @Environment(\.appModel) private var model
+    @Binding var sub: Int?
+
+    var body: some View { WithPerceptionTracking { bodyContent } }
+
+    @ViewBuilder private var bodyContent: some View {
+        let sims = model.sims
+        if sims.count > 1 {
+            let cur = sims.first { $0.sub == sub } ?? sims[0]
+            Button {
+                UISelectionFeedbackGenerator().selectionChanged()
+                sub = (sims.first { $0.sub != cur.sub } ?? cur).sub
+            } label: {
+                Image(systemName: "simcard.fill").font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(model.carrier(cur).color)
+                    .frame(width: 34, height: 34)
+                    .background(Color(white: 0.17), in: Circle())   // theme: ok, Messages' grey button
+            }
+            .accessibilityLabel(Text(verbatim: model.simTitle(cur)))
+            .accessibilityHint(Text("Switches the SIM"))
+            .accessibilityIdentifier("thread.sim")
+        }
+    }
+}
+
 /// SIM choice for a call or a conversation.
 struct SimPicker: View {
     @Environment(\.appModel) private var model
@@ -290,32 +363,35 @@ struct SimPicker: View {
 
     var body: some View { WithPerceptionTracking { bodyContent } }
 
+    /// F register: both SIMs side by side (carrier name and colour); the one not chosen is dimmed. No menu.
     @ViewBuilder private var bodyContent: some View {
         if model.sims.count > 1 {
-            Menu {
+            HStack(spacing: 8) {
                 ForEach(model.sims) { sim in
+                    let on = sim.sub == sub
+                    let c = model.carrier(sim)
                     Button {
+                        guard sub != sim.sub else { return }
+                        UISelectionFeedbackGenerator().selectionChanged()
                         sub = sim.sub
                     } label: {
-                        Label("\(sim.name) · \(sim.carrier)", systemImage: sub == sim.sub ? "checkmark" : "simcard")
+                        HStack(spacing: 5) {
+                            Image(systemName: "simcard.fill").font(.system(size: 12, weight: .semibold))
+                            Text(verbatim: model.simTitle(sim)).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                        }
+                        .foregroundStyle(on ? c.onColor : c.color)
+                        .padding(.horizontal, 13).frame(height: 32)
+                        .background(Capsule().fill(on ? c.color : Color.white.opacity(0.08)))
+                        .opacity(on ? 1 : 0.45)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                    .accessibilityIdentifier("sim.\(sim.slot)")
                 }
-                .onAppear { hideKeyboard() }   // the menu must not open under / over the keyboard
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "simcard")
-                    Text(label).font(.caption.weight(.medium))
-                }
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(Color(.tertiarySystemFill), in: Capsule())
             }
+            .animation(.easeInOut(duration: 0.18), value: sub)
             .accessibilityIdentifier("sim.picker")
         }
-    }
-
-    private var label: String {
-        guard let sim = model.sims.first(where: { $0.sub == sub }) else { return String(localized: "SIM") }
-        return sim.name.isEmpty ? "SIM \(sim.slot + 1)" : sim.name
     }
 }
 

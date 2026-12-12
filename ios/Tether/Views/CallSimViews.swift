@@ -39,19 +39,72 @@ struct CallSimQuestion: ViewModifier {
     func body(content: Content) -> some View {
         WithPerceptionTracking {
             let req = router.simRequest
-            content.confirmationDialog(
-                req.map { String(localized: "Call \(model.name(for: $0.number) ?? model.formatted($0.number))") } ?? "",
-                isPresented: Binding(get: { req != nil }, set: { if !$0 { router.simRequest = nil } }),
-                titleVisibility: .visible, presenting: req
-            ) { r in
-                ForEach(model.sims) { sim in
-                    Button(model.simLabel(sim)) { model.dial(r.number, sub: sim.sub) }
-                        .accessibilityIdentifier("callSim.\(sim.slot)")
+            // F register: a bottom sheet that slides up like iOS, one big carrier-coloured button per SIM.
+            content.sheet(isPresented: Binding(get: { req != nil }, set: { if !$0 { router.simRequest = nil } })) {
+                if let r = req {
+                    CallSimSheet(number: r.number) { sub in
+                        router.simRequest = nil
+                        model.dial(r.number, sub: sub)
+                    }
+                    .environment(\.appModel, AppModel.shared)
+                    .presentationDetents([.height(330)])
+                    .presentationDragIndicator(.visible)
                 }
-                Button("Cancel", role: .cancel) {}
-            } message: { _ in
-                Text("Choose the SIM for this call.")
             }
         }
+    }
+}
+
+/// "Call Parsa": the contact, then each SIM as a large button in its carrier's colour.
+struct CallSimSheet: View {
+    @Environment(\.appModel) private var model
+    @Environment(\.dismiss) private var dismiss
+    let number: String
+    let pick: (Int) -> Void
+
+    var body: some View { WithPerceptionTracking { bodyContent } }
+
+    @ViewBuilder private var bodyContent: some View {
+        let name = model.name(for: number)
+        VStack(spacing: 14) {
+            HStack(spacing: 12) {
+                Avatar(name: name ?? "", photo: model.photo(for: number), size: 48)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: name ?? model.formatted(number)).font(.system(size: 19, weight: .semibold)).lineLimit(1)
+                    Text("Choose the SIM for this call.").font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding(.top, 22)
+            ForEach(model.sims) { sim in
+                let c = model.carrier(sim)
+                Button { pick(sim.sub) } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "simcard.fill").font(.system(size: 20, weight: .semibold))
+                        Text(verbatim: model.simTitle(sim)).font(.system(size: 18, weight: .semibold))
+                        Spacer()
+                        Image(systemName: "phone.fill").font(.system(size: 18))
+                    }
+                    .foregroundStyle(c.onColor)
+                    .padding(.horizontal, 20).frame(height: 58)
+                    .background(c.color, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+                .buttonStyle(PressScale())
+                .accessibilityIdentifier("callSim.\(sim.slot)")
+            }
+            Button("Cancel") { dismiss() }.font(.system(size: 17, weight: .medium)).foregroundStyle(.secondary).padding(.top, 2)
+        }
+        .padding(.horizontal, 20)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// A button that shrinks a little while pressed (iOS-style feedback).
+struct PressScale: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
     }
 }

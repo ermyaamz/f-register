@@ -343,7 +343,8 @@ struct ConversationRow: View {
                 Text(MessageText.plain(conversation.last.body)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                     .frame(maxWidth: .infinity, minHeight: 36, alignment: .topLeading)
                 if let sim = model.simName(conversation.last.sub) {
-                    Label(sim, systemImage: "simcard").font(.caption2).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
+                    HStack(spacing: 3) { SimMark(color: model.simColor(conversation.last.sub), size: 9); Text(verbatim: sim) }
+                        .font(.caption2).foregroundStyle(.secondary)
                 }
             }
         }
@@ -1089,14 +1090,23 @@ struct ThreadComposer: View {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.linkState.isConnected && !address.isEmpty
     }
 
+    private var placeholder: String {
+        let sims = model.sims
+        guard sims.count > 1 else { return String(localized: "Text Message") }
+        let cur = sims.first { $0.sub == sub } ?? sims[0]
+        return String(localized: "Text Message") + " • " + model.simTitle(cur)
+    }
+
     var body: some View { WithPerceptionTracking { bodyContent } }
 
     private var bodyContent: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            SimPicker(sub: $sub)
-                .padding(.bottom, 3)
+            SimToggle(sub: $sub)
+                .padding(.bottom, 1)
             HStack(alignment: .bottom, spacing: 4) {
-                TextField("Text Message · SMS", text: $text, axis: .vertical)
+                // Empty field: which SIM sends, like Messages' "Text Message • SIM" (owner, 2026-12-12).
+                TextField(placeholder, text: $text, axis: .vertical)
+                    .font(.system(size: 17))
                     .lineLimit(1...6)
                     .focused(focused)
                     .accessibilityIdentifier("thread.composer")

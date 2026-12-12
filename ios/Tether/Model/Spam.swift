@@ -19,7 +19,10 @@ enum SpamFilter {
         if spam { s.insert(thread); n.remove(thread) } else { s.remove(thread); n.insert(thread) }
         UserDefaults.standard.set(raw(s), forKey: spamKey)
         UserDefaults.standard.set(raw(n), forKey: notSpamKey)
+        rev &+= 1
     }
+    /// Bumped by every manual mark (keys the unread-count cache).
+    nonisolated(unsafe) static var rev = 0
 
     /// An Iranian or international mobile number (a person), not a service line or a name.
     static func isMobile(_ address: String) -> Bool {
@@ -49,9 +52,29 @@ enum SpamFilter {
         return optOut.contains { b.contains($0) }
     }
 
+    private static let codeWords = #"(کد|رمز|code|otp|password|passcode|pin|verification|verify|تایید|تأیید|ورود|یکبار|یک بار|login)"#
+    private static let adWords = ["تخفیف", "discount", "جایزه", "قرعه", "٪", "%", "off ", "سود ", "هدیه"]
+    private static let bankWords = ["واریز", "برداشت", "مانده", "تراکنش", "رمز پویا", "رمز دوم", "انتقال", "خرید از"]
+
+    /// A one-time code (login, verification, payment): a code word and a 4–8 digit number, and no ad wording. Kept
+    /// even when the line also appends an opt-out (owner, 2026-12-12: never lose a site code to spam).
+    static func isOneTimeCode(_ body: String) -> Bool {
+        let b = body.lowercased()
+        guard b.range(of: codeWords, options: .regularExpression) != nil,
+              b.range(of: #"(?<![0-9۰-۹])[0-9۰-۹]{4,8}(?![0-9۰-۹])"#, options: .regularExpression) != nil else { return false }
+        return !adWords.contains { b.contains($0) }
+    }
+
+    /// A bank transaction text (deposit, withdrawal, balance): banks never add an opt-out.
+    static func isBank(_ body: String) -> Bool {
+        let b = body.lowercased()
+        return bankWords.contains { b.contains($0) } && !hasOptOut(b) && !adWords.contains { b.contains($0) }
+    }
+
     static func guess(address: String, body: String, known: Bool, wrote: Bool) -> Bool {
         if known || wrote { return false }
-        // Before codes: an ad with a "کد تخفیف" still ends with its opt-out; codes and bank texts never do.
+        if isOneTimeCode(body) || isBank(body) { return false }
+        // An ad with a "کد تخفیف" ends with its opt-out; codes and bank texts are kept above.
         if hasOptOut(body) { return true }
         if isImportant(body) || isMobile(address) { return false }
         // A service line (short number or a name): an ad unless it is a code or bank text (above).
@@ -60,9 +83,6 @@ enum SpamFilter {
 }
 
 extension AppModel {
-    /// Threads the owner has sent a text in (a real conversation, never spam).
-    var writtenThreads: Set<Int64> { Set(data.sms.lazy.filter { $0.box == 2 }.map(\.thread)) }
-
     func isSpam(_ c: Conversation, written: Set<Int64>? = nil) -> Bool {
         if SpamFilter.manualNotSpam.contains(c.thread) { return false }
         if SpamFilter.manualSpam.contains(c.thread) { return true }
