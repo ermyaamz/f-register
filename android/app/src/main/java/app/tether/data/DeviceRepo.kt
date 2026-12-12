@@ -341,7 +341,7 @@ class SimRepo(private val ctx: Context) {
             .put("adbWifi", Settings.Global.getInt(ctx.contentResolver, "adb_wifi_enabled", 0) == 1)
     }
 
-    /** Whether Tether is the default phone app: the dialer role from Android 10, Telecom's default dialer before. */
-    fun isDialer() = if (Build.VERSION.SDK_INT >= 29) ctx.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_DIALER)
-        else telecom.defaultDialerPackage == ctx.packageName
+    /** Whether we can control calls: the default phone app, or (F register) the call-companion role. */
+    fun isDialer() = (if (Build.VERSION.SDK_INT >= 29) ctx.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_DIALER)
+        else telecom.defaultDialerPackage == ctx.packageName) || app.tether.adb.Adb.isCallCompanion(ctx)   // F register: companion is enough
 }

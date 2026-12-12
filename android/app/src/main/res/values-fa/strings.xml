@@ -220,13 +220,13 @@
     <string name="ui_now">الان</string>
     <string name="ui_done">تمام</string>
     <string name="ui_allow">اجازه دادن</string>
-    <string name="ui_set_default">انتخاب به‌عنوان پیش‌فرض</string>
+    <string name="ui_set_default">روشن کن</string>
     <string name="ui_show_code">نمایش کد جفت‌سازی</string>
     <string name="ui_step_of">قدم %1$d از %2$d</string>
     <string name="ui_step_perms_title">به تتر اجازه‌های لازم را بدهید</string>
     <string name="ui_step_perms_body">تلفن، پیامک، مخاطبین، تاریخچهٔ تماس، دستگاه‌های نزدیک و اعلان‌ها. تتر آن‌ها را فقط به آیفون شما می‌دهد.</string>
-    <string name="ui_step_dialer_title">تتر را برنامهٔ پیش‌فرض تلفن کنید</string>
-    <string name="ui_step_dialer_body">تا بتوانید با آیفون تماس بگیرید و جواب بدهید. پیامک‌ها در برنامهٔ فعلی‌تان می‌مانند.</string>
+    <string name="ui_step_dialer_title">کنترل تماس (برنامهٔ تلفن سامسونگ پیش‌فرض می‌ماند)</string>
+    <string name="ui_step_dialer_body">آیفون می‌تواند تماس را جواب دهد، قطع کند و بی‌صدا کند. با اشکال‌زدایی بی‌سیم فعال می‌شود؛ برنامهٔ تلفن شما عوض نمی‌شود.</string>
     <string name="ui_step_battery_title">مصرف باتری را بدون محدودیت کنید</string>
     <string name="ui_step_battery_body">تا اندروید تتر را وقتی گوشی در کیف است متوقف نکند.</string>
     <string name="ui_step_audio_title">صدای تماس را روشن کنید</string>

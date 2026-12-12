@@ -220,13 +220,13 @@
     <string name="ui_now">now</string>
     <string name="ui_done">Done</string>
     <string name="ui_allow">Allow</string>
-    <string name="ui_set_default">Set as default</string>
+    <string name="ui_set_default">Turn on</string>
     <string name="ui_show_code">Show the pairing code</string>
     <string name="ui_step_of">Step %1$d of %2$d</string>
     <string name="ui_step_perms_title">Allow what Tether needs</string>
     <string name="ui_step_perms_body">Phone, texts, contacts, call log, nearby devices and notifications. Tether passes them to your iPhone and nowhere else.</string>
-    <string name="ui_step_dialer_title">Make Tether the default phone app</string>
-    <string name="ui_step_dialer_body">So you can make and answer calls on the iPhone. Your texts stay in your current app.</string>
+    <string name="ui_step_dialer_title">Call control (Samsung Phone stays default)</string>
+    <string name="ui_step_dialer_body">Lets the iPhone answer, end and mute calls. Set up by Wireless debugging; your phone app does not change.</string>
     <string name="ui_step_battery_title">Allow unrestricted battery use</string>
     <string name="ui_step_battery_body">So Android doesn\'t stop Tether while this phone sits in a bag.</string>
     <string name="ui_step_audio_title">Turn on call audio</string>

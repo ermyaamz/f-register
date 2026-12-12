@@ -11,3 +11,12 @@ subprojects {
         apply(from = rootProject.file("gradle/jacoco.gradle.kts"))
     }
 }
+
+// F register: build with the build-tools already installed (Google's SDK download is blocked from Iran).
+subprojects {
+    listOf("com.android.application", "com.android.library").forEach { id ->
+        pluginManager.withPlugin(id) {
+            extensions.configure<com.android.build.gradle.BaseExtension>("android") { buildToolsVersion = "36.0.0" }
+        }
+    }
+}

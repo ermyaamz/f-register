@@ -383,7 +383,14 @@ class HelperBridge(private val ctx: Context) {
             val f = pool.submit<String> { Adb.get(ctx).shell(launchCommand()) }
             try {
                 f.get(12, TimeUnit.SECONDS)
-                repeat(25) { if (tryConnect()) return null; Thread.sleep(200) }
+                repeat(25) {
+                    if (tryConnect()) {
+                        // F register: while adb is up, keep it up without Wi-Fi and keep the call-companion role.
+                        pool.submit { runCatching { Log.i(TAG, "keep-alive: " + Adb.keepAlive(ctx).trim()) } }
+                        return null
+                    }
+                    Thread.sleep(200)
+                }
             } catch (t: Throwable) {
                 // Timeout or a dead session: throw the connection away so the next attempt starts clean.
                 f.cancel(true)

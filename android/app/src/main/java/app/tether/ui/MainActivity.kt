@@ -74,7 +74,10 @@ class MainActivity : Screen() {
             Step(R.drawable.ic_ui_verified_user, getString(R.string.ui_step_perms_title), getString(R.string.ui_step_perms_body),
                 getString(R.string.ui_allow), missingPerms().isEmpty()) { requestPermissions(missingPerms(), 1) },
             Step(R.drawable.ic_ui_call, getString(R.string.ui_step_dialer_title), getString(R.string.ui_step_dialer_body),
-                getString(R.string.ui_set_default), app.sims.isDialer()) { requestDialerRole() },
+                getString(R.string.ui_set_default), app.sims.isDialer()) {
+                // F register: no default-dialer request; the call-companion role is granted over Wireless debugging.
+                Thread { runCatching { Adb.keepAlive(this) }; runOnUiThread { render() } }.start()
+            },
             Step(R.drawable.ic_ui_battery_full, getString(R.string.ui_step_battery_title), getString(R.string.ui_step_battery_body),
                 getString(R.string.ui_allow), pm.isIgnoringBatteryOptimizations(packageName)) {
                 startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))

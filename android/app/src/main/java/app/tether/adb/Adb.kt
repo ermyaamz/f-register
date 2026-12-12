@@ -198,8 +198,32 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
             sb.append(allowSmsWrite(ctx))
             // Scheduled texts on time: exact alarms ("Alarms & reminders", off by default from Android 14).
             sb.append(allowExactAlarms(ctx))
+            sb.append(keepAlive(ctx))
             return sb.toString()
         }
+
+        /**
+         * F register, run after pairing and whenever the helper starts (idempotent):
+         * - Call companion role: Telecom binds our InCallService (answer, end, mute, route) while Samsung's Phone app
+         *   stays the default dialer, so normal calls on the Android phone keep working as before.
+         * - USB debugging on (no cable needed): adbd, and with it the helper, keeps running when the phone leaves
+         *   Wi-Fi and Android turns Wireless debugging off.
+         */
+        fun keepAlive(ctx: Context): String {
+            val adb = get(ctx)
+            val sb = StringBuilder()
+            if (Build.VERSION.SDK_INT >= 29) sb.append(runCatching {
+                adb.shell("cmd role add-role-holder android.app.role.CALL_COMPANION ${ctx.packageName} 0 2>&1")
+            }.getOrElse { "role: ${it.message}" })
+            sb.append(runCatching { adb.shell("settings put global adb_enabled 1 2>&1") }.getOrElse { "adb_enabled: ${it.message}" })
+            return sb.toString()
+        }
+
+        /** True when we hold the call-companion role (Telecom then binds our InCallService without being the default). */
+        fun isCallCompanion(ctx: Context): Boolean = Build.VERSION.SDK_INT >= 29 && runCatching {
+            ctx.getSystemService(android.app.role.RoleManager::class.java)
+                .isRoleHeld("android.app.role.CALL_COMPANION")
+        }.getOrDefault(false)
 
         /** Scheduled texts on time: exact alarms ("Alarms & reminders", off by default from Android 14), through adb. */
         fun allowExactAlarms(ctx: Context): String = if (Build.VERSION.SDK_INT < 31) "" else try {
