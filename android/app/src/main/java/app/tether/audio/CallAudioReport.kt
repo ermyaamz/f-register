@@ -126,7 +126,7 @@ object CallAudioReport {
         val frames = stats.optInt("uplinkFrames", -1)
         val speech = stats.optInt("uplinkSpeechFrames", -1)
         return if (frames >= 250 && speech == 0)
-            "call audio: the iPhone sent $frames frames without any speech: is its microphone allowed for Tether (iOS Settings › Privacy › Microphone) and the call not muted?"
+            "call audio: the iPhone sent $frames frames without any speech: is its microphone allowed for F register (iOS Settings › Privacy › Microphone) and the call not muted?"
         else null
     }
 
@@ -145,7 +145,7 @@ object CallAudioReport {
     fun silentFarEnd(stats: JSONObject, downFrames: Long): String? {
         val speech = stats.optInt("downlinkSpeechFrames", -1)
         return if (downFrames >= 250 && speech == 0)
-            "call audio: the phone captured $downFrames frames of the call without any speech in them: the other side was silent, or this phone gives Tether only a quiet copy of the call's audio"
+            "call audio: the phone captured $downFrames frames of the call without any speech in them: the other side was silent, or this phone gives F register only a quiet copy of the call's audio"
         else null
     }
 

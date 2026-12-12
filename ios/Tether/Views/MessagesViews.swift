@@ -427,6 +427,8 @@ struct ThreadView: View {
                                 picked.formSymmetricDifference([r.message.id])
                             })
                             .padding(.bottom, r.tail ? 8 : 2)
+                            // F register: a new text pops in softly from below, as in Messages.
+                            .transition(.scale(scale: 0.9, anchor: .bottom).combined(with: .opacity))
                             .id(r.message.id)
                         if let st = r.status {
                             Text(st).font(.caption2.weight(r.failed ? .semibold : .regular))
@@ -440,6 +442,7 @@ struct ThreadView: View {
                     Color.clear.frame(height: 1).id(ThreadView.endID)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)
+                .animation(.spring(response: 0.35, dampingFraction: 0.78), value: ThreadView.tailKey(reacted.messages))
             }
             .accessibilityIdentifier("thread.transcript")
             .bottomAnchoredCompat(proxy, last: reacted.messages.isEmpty ? nil : ThreadView.endID)

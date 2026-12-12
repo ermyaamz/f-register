@@ -127,8 +127,6 @@ class MainActivity : Screen() {
             content.addView(text(getString(it), 12f, R.color.warn), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         }
         // Without Wireless debugging (no Wi-Fi), TCP debugging from a computer does the same.
-        if (s.icon == R.drawable.ic_ui_wifi) content.addView(link(getString(R.string.ui_use_tcp)) { enableTcpAdb() },
-            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
 
         spacer(24)
         val list = card()
@@ -137,8 +135,6 @@ class MainActivity : Screen() {
                 if (st.done) Tone.OK else if (i == next) Tone.ACCENT else Tone.NEUTRAL, st.title,
                 end = if (i == next) value(getString(R.string.ui_now), Tone.ACCENT) else null)
         }
-        content.addView(link(getString(R.string.ui_setup_guide)) { openWeb(SETUP_GUIDE) },
-            LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
 
         primary(s.action) { s.run() }
         secondary(getString(R.string.ui_later)) { later = true; render() }

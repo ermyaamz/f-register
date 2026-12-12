@@ -31,7 +31,7 @@ import java.util.concurrent.Executors
  */
 class ShareProxy(private val ctx: Context) {
     companion object {
-        const val TAG = "Tether"
+        const val TAG = "F register"
         const val PORT = 8118
         private const val IDLE_MS = 5 * 60_000
         /** Downstream interface names Android uses for tethering on this phone (see `dumpsys tethering`). */
@@ -157,7 +157,7 @@ class ShareProxy(private val ctx: Context) {
         // Absolute-form request: forward it as origin-form, one request per connection.
         val fwd = ProxyRequests.forward(method, target, parts[2], headers)
         if (fwd == null) {
-            val body = "Tether VPN sharing proxy. Set this address as the HTTP / HTTPS / SOCKS proxy, or use /proxy.pac.\n"
+            val body = "F register VPN sharing proxy. Set this address as the HTTP / HTTPS / SOCKS proxy, or use /proxy.pac.\n"
             out.write("HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray())
             return
         }

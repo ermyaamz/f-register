@@ -66,7 +66,7 @@ class Lists(private val ctx: Context) {
             }
             where = "system"
         } catch (t: Throwable) {
-            Log.w(TAG, "system block list refused (${t.message}); using Tether's own list")
+            Log.w(TAG, "system block list refused (${t.message}); using F register's own list")
         }
         // Tether's own list mirrors the system one, so blocking keeps working if the role is lost later.
         val own = own().filter { numberKey(it) != key }.toMutableList()
@@ -98,5 +98,5 @@ class Lists(private val ctx: Context) {
     fun json(): JSONObject = JSONObject().put("blocked", JSONArray(blocked())).put("muted", JSONArray(muted()))
         .put("system", systemAvailable())
 
-    companion object { const val TAG = "Tether" }
+    companion object { const val TAG = "F register" }
 }

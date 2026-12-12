@@ -52,7 +52,7 @@ import app.tether.core.Phone as PhoneEntry
 /** Routes everything between the iPhone link, the phone's data, calls and call audio. */
 class Hub(private val app: TetherApp) : ConnectionListener {
     companion object {
-        const val TAG = "Tether"
+        const val TAG = "F register"
         const val PAGE_WEIGHT = 12_000
         /** Before the phone-mic setting: "mute this phone's microphone during bridged calls" (true reads as "mute"). */
         const val PREF_MIC_MUTE = "phone_mic_mute"
@@ -1042,7 +1042,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
             (if (ok) "still reaches the uplink" else "does NOT reach the uplink: mic mute kept off on this phone"))
         return JSONObject().put("name", "inject:$method, phone mic muted").put("ok", ok).put("note",
             (if (ok) "the iPhone's voice still reaches the call with this phone's mic muted" else
-                "muting this phone's mic silences the iPhone's voice: Tether keeps the mic on") + "; " + row.optString("note"))
+                "muting this phone's mic silences the iPhone's voice: F register keeps the mic on") + "; " + row.optString("note"))
     }
 
     // ------------------------------------------------------------------ call audio
@@ -1355,9 +1355,9 @@ class Hub(private val app: TetherApp) : ConnectionListener {
             if (running && p.optString("event") == "down-zeros" && !onlyTestLine()) {
                 zerosThisCall = true
                 givenBack = true
-                if (helper.noteZeroCall()) LinkLog.add("call audio: this phone gives Tether no call audio (${AudioOwner.ZERO_CALLS} calls in a row): " +
+                if (helper.noteZeroCall()) LinkLog.add("call audio: this phone gives F register no call audio (${AudioOwner.ZERO_CALLS} calls in a row): " +
                     "the call goes back to the Android phone (its earpiece and microphone), and calls are not bridged on this phone " +
-                    "until its software or Tether changes or a self-test during a call hears call audio. If calls on the phone itself " +
+                    "until its software or F register changes or a self-test during a call hears call audio. If calls on the phone itself " +
                     "have no sound either, restart the phone once")
                 else LinkLog.add("call audio: only silence from this call for 15 s: it goes back to the Android phone (its earpiece and " +
                     "microphone); the next call is bridged again")
@@ -1374,7 +1374,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
             if (helper.audioBlocked()) return
             helper.rememberAudioBlocked()
             LinkLog.add("call audio: $why: the call goes back to the Android phone " +
-                "(its earpiece and microphone), and calls are not bridged on this phone until its software or Tether changes, " +
+                "(its earpiece and microphone), and calls are not bridged on this phone until its software or F register changes, " +
                 "the phone's mic setting is chosen again, or a self-test during a call hears call audio. If calls on the phone itself have no sound either, restart the phone once")
             audioCtl.execute { reconcile(); broadcastCalls(); pushStatus() }
         }
@@ -1666,7 +1666,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
             if (!AudioRestart.wanted(android.os.Build.VERSION.SDK_INT, info, startChoice, restarts, since, active)) {
                 // No capture at all and no restart coming: the client would hear nothing and the phone's earpiece is muted.
                 if (AudioRestart.captureNone(android.os.Build.VERSION.SDK_INT, info, onlyTestLine(), active, since, restartWanted = false))
-                    giveBackToPhone("this phone does not let Tether capture the call's audio (every capture method failed: " +
+                    giveBackToPhone("this phone does not let F register capture the call's audio (every capture method failed: " +
                         CallAudioReport.captureErrors(info) + ")")
                 return
             }

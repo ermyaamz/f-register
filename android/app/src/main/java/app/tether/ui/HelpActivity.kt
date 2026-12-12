@@ -13,6 +13,8 @@ import app.tether.report.ReportUi
  * self-test, the link log, the problem report, TCP debugging, and the project on GitHub.
  */
 class HelpActivity : Screen() {
+    /** One automatic helper start per visit to this screen (it also retries by itself in the background). */
+    private var autoStarted = false
 
     override fun build() {
         topBar(getString(R.string.ui_help), true)
@@ -27,17 +29,12 @@ class HelpActivity : Screen() {
             if (running) getString(R.string.helper_running, h.optString("method", "auto")) +
                 (h.optString("capture").takeIf { it.isNotEmpty() }?.let { " · " + getString(R.string.helper_capture, it) } ?: "")
             else app.hub.helper.failure?.let { getString(R.string.helper_failed, it) } ?: getString(R.string.helper_stopped),
-            end = if (running) null else link(getString(R.string.action_start)) {
-                android.widget.Toast.makeText(this, R.string.helper_starting, android.widget.Toast.LENGTH_SHORT).show()
-                Thread {
-                    val err = app.hub.helper.ensureRunning(); app.hub.refresh()
-                    main.post {
-                        android.widget.Toast.makeText(this, if (err == null) getString(R.string.helper_started) else getString(R.string.helper_failed, err),
-                            android.widget.Toast.LENGTH_LONG).show()
-                        render()
-                    }
-                }.start()
-            })
+            end = null)
+        // F register: no Start button; the helper is started for you whenever it is not running.
+        if (!running && !autoStarted) {
+            autoStarted = true
+            Thread { app.hub.helper.ensureRunning(); app.hub.refresh(); main.post { render() } }.start()
+        }
         // Started through Wireless debugging and still failing (not the Wi-Fi case): most often Android has dropped
         // the pairing (it forgets it after some days unused, or when Wireless debugging is reset): pair again.
         if (!running && h.optString("why") != "wifi" && app.hub.helper.failure != null && Build.VERSION.SDK_INT >= 30) {
@@ -51,10 +48,6 @@ class HelpActivity : Screen() {
                 getString(if (done) R.string.ui_paired else R.string.ui_not_set_up),
                 end = link(getString(if (done) R.string.ui_pair_again else R.string.action_pair)) { startWirelessDebuggingPairing() })
         }
-        val tcp = tcpDebuggingOn()
-        row(audio, R.drawable.ic_ui_lan, if (tcp) Tone.OK else Tone.NEUTRAL, getString(R.string.ui_tcp),
-            if (tcp) getString(R.string.adb_tcp_on, tcpPort()) else getString(R.string.ui_tcp_sub),
-            end = toggle(tcp, getString(R.string.ui_tcp)) { on -> if (on) enableTcpAdb() else turnOffTcpAdb() })
 
         // The self-test's last result, one line per method, as the helper reports it.
         val test = card()
@@ -74,12 +67,7 @@ class HelpActivity : Screen() {
         val tools = card()
         row(tools, R.drawable.ic_ui_list_alt, Tone.NEUTRAL, getString(R.string.link_log), getString(R.string.ui_link_log_sub), end = chevron()) { showLinkLog() }
 
-        val project = card()
-        header(project, getString(R.string.ui_project))
-        row(project, R.drawable.ic_ui_code, Tone.ACCENT, getString(R.string.ui_github), getString(R.string.ui_github_sub),
-            end = icon(R.drawable.ic_ui_open_in_new)) { openWeb(REPO) }
-        row(project, R.drawable.ic_ui_bug_report, Tone.NEUTRAL, getString(R.string.ui_report_issue), getString(R.string.ui_report_issue_sub),
-            end = icon(R.drawable.ic_ui_open_in_new)) { openWeb(NEW_ISSUE) }
+        // F register: private build, no GitHub links.
         content.addView(muted(getString(R.string.ui_licence, versionName())).apply {
             textAlignment = View.TEXT_ALIGNMENT_CENTER; setPadding(0, dp(8), 0, dp(8))
         })

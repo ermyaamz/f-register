@@ -1,5 +1,6 @@
 import Perception
 import SwiftUI
+import UIKit
 import TetherCore
 
 struct ContactsView: View {
@@ -12,6 +13,7 @@ struct ContactsView: View {
 
     @ViewBuilder private var bodyContent: some View {
         NavigationStack {
+          ScrollViewReader { proxy in
             List {
                 // Favourites first, as in the Phone app (the Android phone's starred contacts).
                 if search.isEmpty && !model.favourites.isEmpty {
@@ -19,22 +21,21 @@ struct ContactsView: View {
                         ForEach(model.favourites) { c in FavouriteRow(contact: c) }
                     }
                 }
-                Section(search.isEmpty && !model.favourites.isEmpty ? "All Contacts" : "") {
-                    ForEach(filtered) { c in
-                        NavigationLink {
-                            ContactDetailView(contact: c)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Avatar(name: c.name, photo: c.photo, size: 36)
-                                Text(c.name)
-                                if c.starred { Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow) }
-                            }
-                        }
-                        .accessibilityIdentifier("contact.\(c.id)")
-                    }
+                // F register: A, B, C… sections like the iPhone's Contacts.
+                ForEach(sections, id: \.key) { sec in
+                    Section {
+                        ForEach(sec.contacts) { c in ContactRow(contact: c) }
+                    } header: { Text(sec.key).id("sec.\(sec.key)") }
                 }
             }
+            .overlay(alignment: .trailing) {
+                if search.isEmpty && sections.count > 1 {
+                    SectionIndex(keys: sections.map(\.key)) { key in proxy.scrollTo("sec.\(key)", anchor: .top) }
+                }
+            }
+          }
             .listStyle(.plain)
+            .animation(.easeInOut(duration: 0.22), value: search)
             .accessibilityIdentifier("contacts.list")
             .overlay {
                 if model.data.contacts.isEmpty { EmptyStateView("No contacts", systemImage: "person.crop.circle") }
@@ -61,11 +62,102 @@ struct ContactsView: View {
         }
     }
 
+    /// Contacts grouped by first letter: A–Z, then other alphabets (Persian…), then # for numbers and symbols.
+    private var sections: [(key: String, contacts: [Contact])] {
+        let groups = Dictionary(grouping: filtered) { ContactsView.sectionKey($0.name) }
+        return groups.keys.sorted(by: ContactsView.keyOrder).map { k in
+            (key: k, contacts: groups[k]!.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending })
+        }
+    }
+
+    static func sectionKey(_ name: String) -> String {
+        guard let ch = name.trimmingCharacters(in: .whitespaces).first else { return "#" }
+        let s = String(ch).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current).uppercased()
+        return ch.isLetter ? s : "#"
+    }
+
+    static func keyOrder(_ a: String, _ b: String) -> Bool {
+        func rank(_ k: String) -> Int { k == "#" ? 2 : (k.unicodeScalars.first.map { $0.isASCII } ?? false) ? 0 : 1 }
+        let ra = rank(a), rb = rank(b)
+        return ra != rb ? ra < rb : a.localizedCompare(b) == .orderedAscending
+    }
+
     private var filtered: [Contact] {
         guard !search.isEmpty else { return model.data.contacts }
         return model.data.contacts.filter { c in
             SearchText.matches(search, names: [c.name] + c.emails, numbers: c.phones.map(\.n))
         }
+    }
+}
+
+/// One contact: tap for details, swipe right to call, swipe left to message (like the iPhone's Contacts and Phone).
+struct ContactRow: View {
+    @Environment(\.appModel) private var model
+    let contact: Contact
+
+    var body: some View { WithPerceptionTracking { bodyContent } }
+
+    @ViewBuilder private var bodyContent: some View {
+        NavigationLink {
+            ContactDetailView(contact: contact)
+        } label: {
+            HStack(spacing: 12) {
+                Avatar(name: contact.name, photo: contact.photo, size: 36)
+                Text(contact.name)
+                if contact.starred { Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow) }
+            }
+        }
+        .accessibilityIdentifier("contact.\(contact.id)")
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            if let p = contact.phones.first {
+                Button {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    model.call(p.n, rememberedFor: p.n)
+                } label: { Label("Call", systemImage: "phone.fill") }.tint(.green)
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            if let p = contact.phones.first {
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    if let t = model.thread(for: p.n) { Router.shared.open(thread: t) } else { Router.shared.compose(to: p.n) }
+                } label: { Label("Message", systemImage: "message.fill") }.tint(.blue)
+            }
+        }
+    }
+}
+
+/// The A–Z strip on the right edge: tap or slide a finger along it to jump to a letter.
+struct SectionIndex: View {
+    let keys: [String]
+    let jump: (String) -> Void
+    @State private var last: String?
+
+    var body: some View {
+        GeometryReader { geo in
+            VStack(spacing: 0) {
+                ForEach(keys, id: \.self) { k in
+                    Text(k).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.accentColor)
+                        .frame(width: 18, height: min(16, geo.size.height / CGFloat(max(keys.count, 1))))
+                }
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+                // Rows are min(16, height/count) tall and centred vertically.
+                let step = min(16, geo.size.height / CGFloat(keys.count))
+                let y = g.location.y - (geo.size.height - step * CGFloat(keys.count)) / 2
+                let i = max(0, min(keys.count - 1, Int(y / step)))
+                if keys[i] != last {
+                    last = keys[i]
+                    UISelectionFeedbackGenerator().selectionChanged()
+                    jump(keys[i])
+                }
+            }.onEnded { _ in last = nil })
+        }
+        .frame(width: 22)
+        .padding(.trailing, 2)
+        .accessibilityHidden(true)
     }
 }
 

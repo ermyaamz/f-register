@@ -292,7 +292,7 @@ abstract class Screen : Activity() {
         // Before call audio is set up, the setup step says what to do; the warning is for a set-up phone that lost it.
         val audioSetUp = wirelessDebuggingDone() || tcpDebuggingOn()
         if (audioSetUp && h.optString("why") == "wifi") out += Problem(R.drawable.ic_ui_mic_off, getString(R.string.ui_no_audio_title),
-            getString(R.string.ui_no_audio_wifi), getString(R.string.ui_use_tcp)) { enableTcpAdb() }
+            getString(R.string.ui_no_audio_wifi))
         if (h.optBoolean("needsWifi")) out += Problem(R.drawable.ic_ui_wifi, getString(R.string.ui_audio_needs_wifi_title),
             getString(R.string.ui_audio_needs_wifi), getString(R.string.action_usb_debugging)) { turnOnUsbDebugging() }
         if (h.optBoolean("stopsOnUnplug")) out += Problem(R.drawable.ic_ui_warning, getString(R.string.ui_unplug_title), getString(R.string.helper_stops_on_unplug))
@@ -390,10 +390,9 @@ abstract class Screen : Activity() {
     protected fun githubFooter(parent: LinearLayout = content) = parent.addView(
         text(getString(R.string.ui_footer_github, versionName()), 12f, R.color.muted).apply {
             gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; minHeight = dp(48)
-            setPadding(dp(16), dp(12), dp(16), dp(12)); background = ripple(false)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
             val d = getDrawable(R.drawable.ic_ui_code)!!.mutate().apply { setTint(col(R.color.muted)); setBounds(0, 0, dp(16), dp(16)) }
             setCompoundDrawablesRelative(d, null, null, null); compoundDrawablePadding = dp(6)
-            setOnClickListener { openWeb(REPO) }
         }, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(4) })
 
     private fun ripple(borderless: Boolean) = TypedValue().let { tv ->
