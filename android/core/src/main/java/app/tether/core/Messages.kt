@@ -32,7 +32,7 @@ class Message(val t: String, val b: JSONObject = JSONObject(), val id: Int? = nu
 object T {
     const val PING = "ping"; const val PONG = "pong"; const val STATUS = "status"; const val SYNC = "sync"
     const val SMS_BATCH = "sms.batch"; const val SMS_NEW = "sms.new"; const val SMS_SEND = "sms.send"; const val SMS_READ = "sms.read"; const val SMS_UNREAD = "sms.unread"; const val SMS_RESULT = "sms.result"
-    const val CONTACTS_BATCH = "contacts.batch"; const val CONTACT_ADD = "contact.add"; const val CONTACT_UPDATE = "contact.update"; const val CONTACT_STAR = "contact.star"; const val CONTACT_RESULT = "contact.result"
+    const val CONTACTS_BATCH = "contacts.batch"; const val CONTACT_ADD = "contact.add"; const val CONTACT_UPDATE = "contact.update"; const val CONTACT_STAR = "contact.star"; const val CONTACT_DELETE = "contact.delete"; const val CONTACT_RESULT = "contact.result"
     const val CALLS_BATCH = "calls.batch"; const val CALL_STATE = "call.state"; const val CALL_LIST = "call.list"
     const val CALL_ANSWER = "call.answer"; const val CALL_REJECT = "call.reject"; const val CALL_END = "call.end"
     const val CALL_HOLD = "call.hold"; const val CALL_MUTE = "call.mute"; const val CALL_DTMF = "call.dtmf"

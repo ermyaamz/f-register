@@ -39,6 +39,7 @@ public enum MsgType {
     public static let ping = "ping", pong = "pong", status = "status", sync = "sync"
     public static let smsBatch = "sms.batch", smsNew = "sms.new", smsSend = "sms.send", smsRead = "sms.read", smsUnread = "sms.unread", smsResult = "sms.result"
     public static let contactsBatch = "contacts.batch", contactAdd = "contact.add", contactUpdate = "contact.update", contactStar = "contact.star", contactResult = "contact.result"
+    public static let contactDelete = "contact.delete"
     public static let callsBatch = "calls.batch", callState = "call.state", callList = "call.list"
     public static let callAnswer = "call.answer", callReject = "call.reject", callEnd = "call.end"
     public static let callHold = "call.hold", callMute = "call.mute", callDtmf = "call.dtmf"
@@ -311,6 +312,10 @@ public struct SyncBody: Codable, Equatable, Sendable {
 }
 
 /// Star (Favourites) or unstar a contact on the Android phone; answered with `contact.result`.
+public struct ContactDelete: Codable, Equatable, Sendable {
+    public var ids: [Int64]
+    public init(ids: [Int64]) { self.ids = ids }
+}
 public struct ContactStar: Codable, Equatable, Sendable {
     public var id: Int64; public var on: Bool
     public init(id: Int64, on: Bool) { self.id = id; self.on = on }

@@ -13,14 +13,41 @@ struct MessagesView: View {
     @State private var blocking: String?
     @State private var editMode: EditMode = .inactive
     @State private var selection: Set<Int64> = []
-    @State private var unreadOnly = false
+    @State private var filter: MessageFilter = .all
+    /// Up to six pinned conversations, shown as big avatars on top (as in Messages), in pin order.
+    @AppStorage("pinnedThreads") private var pinnedRaw = ""
+    // Read so the list follows Move to Spam / Not Spam at once.
+    @AppStorage(SpamFilter.spamKey) private var spamRaw = ""
+    @AppStorage(SpamFilter.notSpamKey) private var notSpamRaw = ""
     @State private var confirmDeleteSelected = false
     /// "Read All" from the row at the top of the list: asks first (it marks the texts read on the Android phone too).
     @State private var confirmReadAll = false
 
     private var selecting: Bool { editMode.isEditing }
+    static let maxPins = 6
+    private var pinned: [Int64] { pinnedRaw.split(separator: ",").compactMap { Int64($0) } }
+    private func setPinned(_ t: Int64, _ on: Bool) {
+        var p = pinned.filter { $0 != t }
+        if on { p.append(t) }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { pinnedRaw = p.prefix(Self.maxPins).map(String.init).joined(separator: ",") }
+    }
+    private var showPins: Bool { filter == .all && !selecting && search.isEmpty }
+    private var pinnedConversations: [Conversation] {
+        let all = model.conversations
+        return pinned.compactMap { t in all.first { $0.thread == t } }
+    }
     private var visibleConversations: [Conversation] {
-        unreadOnly ? model.conversations.filter { $0.unread > 0 } : model.conversations
+        _ = (spamRaw, notSpamRaw)
+        let written = model.writtenThreads
+        let all = model.conversations
+        switch filter {
+        case .spam: return all.filter { model.isSpam($0, written: written) }
+        case .unread: return all.filter { $0.unread > 0 && !model.isSpam($0, written: written) }
+        case .all:
+            let pins = showPins ? Set(pinned) : []
+            return all.filter { !pins.contains($0.thread) && !model.isSpam($0, written: written) }
+        }
     }
     /// Only conversations that are still on screen are acted on: one deleted or filtered out meanwhile is not.
     private var selected: [Conversation] { visibleConversations.filter { selection.contains($0.thread) } }
@@ -68,7 +95,22 @@ struct MessagesView: View {
     }
 
     @ViewBuilder private func conversationMenu(_ c: Conversation) -> some View {
+        if pinned.contains(c.thread) {
+            Button { setPinned(c.thread, false) } label: { Label("Unpin", systemImage: "pin.slash") }
+        } else {
+            Button { setPinned(c.thread, true) } label: { Label("Pin", systemImage: "pin") }
+                .disabled(pinned.count >= Self.maxPins)
+        }
         muteButton(c)
+        if model.isSpam(c) {
+            Button { SpamFilter.mark(c.thread, spam: false); notSpamRaw = UserDefaults.standard.string(forKey: SpamFilter.notSpamKey) ?? "" } label: {
+                Label("Not Spam", systemImage: "tray.and.arrow.up")
+            }
+        } else {
+            Button { SpamFilter.mark(c.thread, spam: true); spamRaw = UserDefaults.standard.string(forKey: SpamFilter.spamKey) ?? "" } label: {
+                Label("Move to Spam", systemImage: "xmark.bin")
+            }
+        }
         if model.isBlocked(c.address) {
             Button { model.setBlocked(c.address, false) } label: { Label("Unblock", systemImage: "hand.raised.slash") }
         } else {
@@ -97,18 +139,17 @@ struct MessagesView: View {
                         .accessibilityIdentifier("searchHit.\(m.id)")
                     }
                 } else {
-                    // Many unread texts (an SMS app's backlog): Read All in plain sight, not only in the Edit menu.
-                    if !selecting && model.unreadTotal > 0 {
-                        HStack {
-                            Label("\(model.unreadTotal) unread", systemImage: "envelope.badge")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                                .accessibilityIdentifier("messages.unreadCount")
-                            Spacer()
-                            Button("Read All") { confirmReadAll = true }
-                                .buttonStyle(.borderless)
-                                .font(.subheadline.weight(.semibold))
-                                .accessibilityIdentifier("messages.readAllRow")
+                    if showPins && !pinnedConversations.isEmpty {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 16) {
+                            ForEach(pinnedConversations) { c in
+                                PinnedConversation(conversation: c) { path = [c.thread] }
+                                    .contextMenu { conversationMenu(c) }
+                                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                            }
                         }
+                        .padding(.vertical, 6)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
                     }
                     ForEach(visibleConversations) { c in
                         NavigationLink(value: c.thread) { ConversationRow(conversation: c) }
@@ -135,8 +176,10 @@ struct MessagesView: View {
                     EmptyStateView(model.syncing ? "Syncing…" : "No messages",
                                            systemImage: "message",
                                            description: Text(model.isPaired ? "" : "Pair with your Android phone in the Link tab."))
-                } else if unreadOnly && visibleConversations.isEmpty && search.isEmpty {
+                } else if filter == .unread && visibleConversations.isEmpty && search.isEmpty {
                     EmptyStateView("No Unread Messages", systemImage: "envelope.open")
+                } else if filter == .spam && visibleConversations.isEmpty && search.isEmpty {
+                    EmptyStateView("No Spam", systemImage: "xmark.bin")
                 }
             }
             .confirmationDialog("Mark all as read?", isPresented: $confirmReadAll, titleVisibility: .visible) {
@@ -174,7 +217,7 @@ struct MessagesView: View {
             .searchable(text: $search, prompt: Text("Search messages"))
             .scrollDismissesKeyboard(.immediately)
             .refreshable { model.requestSync() }
-            .navigationTitle(unreadOnly ? LocalizedStringKey("Unread") : LocalizedStringKey("Messages"))
+            .navigationTitle(filter == .spam ? LocalizedStringKey("Spam") : filter == .unread ? LocalizedStringKey("Unread") : LocalizedStringKey("Messages"))
             .toolbar(selecting ? .hidden : .automatic, for: .tabBar)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -185,17 +228,9 @@ struct MessagesView: View {
                         }
                         .accessibilityIdentifier("messages.selectAll")
                     } else {
-                        Menu {
-                            Button { startSelecting() } label: { Label("Select Messages", systemImage: "checkmark.circle") }
-                                .disabled(model.conversations.isEmpty)
-                            Button { model.markAllRead() } label: { Label("Read All", systemImage: "envelope.open") }
-                                .disabled(model.unreadTotal == 0)
-                            Picker("Filter", selection: $unreadOnly) {
-                                Label("All Messages", systemImage: "message").tag(false)
-                                Label("Unread", systemImage: "message.badge").tag(true)
-                            }
-                        } label: { Text("Edit") }
-                        .accessibilityIdentifier("messages.edit")
+                        Button("Select") { startSelecting() }
+                            .disabled(model.conversations.isEmpty)
+                            .accessibilityIdentifier("messages.edit")
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -203,6 +238,22 @@ struct MessagesView: View {
                         Button { finishSelecting() } label: { Text("Done").fontWeight(.semibold) }
                             .accessibilityIdentifier("messages.done")
                     } else {
+                        Menu {
+                            Picker("Filter", selection: $filter.animation()) {
+                                Label("All Messages", systemImage: "message").tag(MessageFilter.all)
+                                Label("Unread", systemImage: "message.badge").tag(MessageFilter.unread)
+                                Label("Spam", systemImage: "xmark.bin").tag(MessageFilter.spam)
+                            }
+                            Button { confirmReadAll = true } label: { Label("Read All", systemImage: "envelope.open") }
+                                .disabled(model.unreadTotal == 0)
+                        } label: {
+                            Image(systemName: filter == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                        }
+                        .accessibilityIdentifier("messages.filter")
+                    }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    if !selecting {
                         Button { hideKeyboard(); composing = true } label: { Image(systemName: "square.and.pencil") }
                             .disabled(!model.linkState.isConnected)
                             .accessibilityIdentifier("messages.compose")
@@ -1069,5 +1120,39 @@ struct ThreadComposer: View {
         .background(.bar)
         .onAppear { text = model.draft(for: address) }
         .onDisappear { model.setDraft(text, for: address) }
+    }
+}
+
+enum MessageFilter: Hashable { case all, unread, spam }
+
+/// A pinned conversation: a big avatar with its name, a blue dot while unread (Messages' pins).
+struct PinnedConversation: View {
+    @Environment(\.appModel) private var model
+    let conversation: Conversation
+    let open: () -> Void
+
+    var body: some View { WithPerceptionTracking { bodyContent } }
+
+    @ViewBuilder private var bodyContent: some View {
+        Button(action: open) {
+            VStack(spacing: 6) {
+                Avatar(name: model.displayName(conversation.address), photo: model.photo(for: conversation.address), size: 66)
+                    .overlay(alignment: .topLeading) {
+                        if conversation.unread > 0 {
+                            Circle().fill(Color.accentColor).frame(width: 14, height: 14)
+                                .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 2.5))
+                                .offset(x: -2, y: -2)
+                        }
+                    }
+                Text(model.displayName(conversation.address))
+                    .font(.caption).foregroundStyle(conversation.unread > 0 ? .primary : .secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .tint(.primary)
+        .accessibilityIdentifier("pinned.\(conversation.thread)")
     }
 }

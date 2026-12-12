@@ -61,11 +61,13 @@ final class ContactsMirror {
     private(set) var status: String?
     var onStatus: (() -> Void)?
 
-    private static var file: URL {
+    nonisolated private static var file: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return dir.appendingPathComponent("contacts-mirror.json")
     }
-    private static func load() -> State { (try? JSONDecoder().decode(State.self, from: Data(contentsOf: file))) ?? State() }
+    /// The iPhone identifiers of F register's own copies (so lookups of the owner's contacts can skip them).
+    nonisolated static var copyIdentifiers: Set<String> { Set(load().entries.values.map(\.cn)) }
+    nonisolated private static func load() -> State { (try? JSONDecoder().decode(State.self, from: Data(contentsOf: file))) ?? State() }
     private static func save(_ s: State) {
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? JSONEncoder().encode(s).write(to: file, options: .atomic)
@@ -184,7 +186,7 @@ final class ContactsMirror {
         return g
     }
 
-    nonisolated private static func fill(_ m: CNMutableContact, from c: Contact) {
+    nonisolated static func fill(_ m: CNMutableContact, from c: Contact) {
         m.givenName = c.name
         m.familyName = ""
         m.phoneNumbers = c.phones.map { p in

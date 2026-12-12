@@ -113,7 +113,8 @@
             android:name=".telecom.TetherInCallService"
             android:exported="true"
             android:permission="android.permission.BIND_INCALL_SERVICE">
-            <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true" />
+            <!-- F register: not a UI in-call service: Samsung Phone stays the call screen; we bind as a non-UI service (MANAGE_ONGOING_CALLS app-op). -->
+            <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="false" />
             <meta-data android:name="android.telecom.IN_CALL_SERVICE_RINGING" android:value="false" />
             <meta-data android:name="android.telecom.INCLUDE_SELF_MANAGED_CALLS" android:value="true" />
             <intent-filter>

@@ -99,6 +99,15 @@ class ContactsRepo(private val ctx: Context) {
         android.util.Log.w("Tether", "star refused: ${t.message}"); -1
     }
 
+    /** F register: deletes contacts (the iPhone's Contacts › Delete). Returns rows deleted or -1. */
+    fun delete(contactIds: List<Long>, dryRun: Boolean = false): Int = try {
+        if (dryRun) 0 else contactIds.sumOf { id ->
+            cr.delete(android.net.Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_URI, id.toString()), null, null)
+        }
+    } catch (t: Throwable) {
+        android.util.Log.w("Tether", "contact delete refused: ${t.message}"); -1
+    }
+
     fun isStarred(contactId: Long): Boolean? = try {
         cr.query(ContactsContract.Contacts.CONTENT_URI, arrayOf(ContactsContract.Contacts.STARRED), "${ContactsContract.Contacts._ID} = ?",
             arrayOf(contactId.toString()), null)?.use { if (it.moveToFirst()) it.getInt(0) == 1 else null }

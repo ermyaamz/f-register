@@ -33,34 +33,12 @@ struct LinkView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(model.peerName).font(.headline)
                                 Text(stateLine).font(.subheadline).foregroundStyle(.secondary)
-                                if model.linkState == .searching {
-                                    Text("Open F register on the Android phone and check that Bluetooth is enabled on both devices.")
-                                        .font(.footnote)
-                                        .foregroundStyle(.secondary)
-                                }
                             }
                         }
                         .padding(.vertical, 6)
                         .accessibilityIdentifier("link.peer")
                     }
 
-                    Section {
-                        NavigationLink {
-                            FirstCallView()
-                        } label: {
-                            Label("Test your first call", systemImage: "phone")
-                        }
-                        .accessibilityIdentifier("link.firstCall")
-                    }
-
-                    Section {
-                        Label {
-                            Text("F register keeps the link in the background and when the screen is locked. Swiping F register away in the app switcher stops it until you open it again: iOS does not relaunch a force-quit app for Bluetooth.")
-                                .font(.footnote)
-                        } icon: {
-                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
-                        }
-                    }
                 }
 
                 SigningSection()
@@ -75,8 +53,6 @@ struct LinkView: View {
                                 Text("SIM \(sim.slot + 1) · \(sim.name)")
                             }
                         }
-                        LabeledContent("Default phone app", value: s.dialer ? String(localized: "F register") : String(localized: "Not set"))
-                        LabeledContent("Wireless debugging", value: s.adbWifi ? String(localized: "On") : String(localized: "Off"))
                     }
                     CallSimSection(sims: s.sims)
                     TextSimSection(sims: s.sims)
@@ -124,13 +100,8 @@ struct LinkView: View {
                                 .accessibilityIdentifier("link.network.\(sim.slot)")
                             }
                         }
-                        if let e = model.net?.err {
-                            Text(e).font(.footnote).foregroundStyle(.red)
-                        }
                     } header: {
                         Text("Internet")
-                    } footer: {
-                        Text("Turn on the hotspot and join it in Settings › Wi-Fi to use the Android phone's internet here. Bluetooth tethering is slower: after switching it on, tap the Android phone in Settings › Bluetooth. Airplane mode keeps Bluetooth on so this link stays up; if the link is not back within 90 seconds it switches itself off. The hotspot and Bluetooth tethering come back on after it.")
                     }
                     VPNSection().id("vpn")
                     if let t = s.tools, t.ussd == true || t.find == true || t.ringer == true {
@@ -139,30 +110,6 @@ struct LinkView: View {
                     Section {
                         LabeledContent("Audio helper", value: s.helper.state == "running" ? String(localized: "Running") : String(localized: "Stopped"))
                             .accessibilityIdentifier("link.audioHelper")
-                        if s.helper.audioUnavailable {
-                            Text("Call audio is not available on this Android phone: it needs Android 11 or later. Calls are still answered, placed and ended here, but you hear and speak on the Android phone.")
-                                .font(.footnote).foregroundStyle(.orange)
-                        } else if s.helper.audioBlocked {
-                            Text("This Android phone's software gives F register no call audio (the call sounds like silence to it). Calls are still answered, placed and ended here, but you hear and speak on the Android phone. A system update, or a self-test during a call that hears the call, turns call audio back on. If calls on the phone itself have no sound either, restart the phone once.")
-                                .font(.footnote).foregroundStyle(.orange)
-                        }
-                        if s.helper.stoppedWithoutWifi {
-                            Text("No call audio right now: the Android phone is not on Wi-Fi, so it cannot start its audio helper (Wireless debugging needs Wi-Fi). Connect it to Wi-Fi, or set up TCP debugging on it (Setup).")
-                                .font(.footnote).foregroundStyle(.orange)
-                        } else if s.helper.stopsWithoutWifi {
-                            Text("Call audio stops if the Android phone leaves Wi-Fi. To keep it, turn on USB debugging there: F register › Call audio › Turn on USB debugging.")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
-                        if s.helper.stopsOnUsbUnplug {
-                            Text("Unplugging the USB cable stops call audio: the Android phone restarts USB debugging and, without Wi-Fi, the audio helper does not come back. After unplugging, turn on Wi-Fi there for a few seconds.")
-                                .font(.footnote).foregroundStyle(.orange)
-                        }
-                        if let m = s.helper.method { LabeledContent("Inject method", value: m) }
-                        if let m = s.helper.capture { LabeledContent("Capture method", value: m) }
-                        if let q = s.helper.silent {
-                            LabeledContent("Android phone silent", value: q == "full" ? String(localized: "Yes") :
-                                q == "earpiece" ? String(localized: "Earpiece only") : String(localized: "No"))
-                        }
                         if let mic = s.helper.mic {
                             Picker("Android phone's microphone", selection: Binding(get: { CallAudioRows.micChoice(mic) }, set: { model.setPhoneMic($0) })) {
                                 Text("Off during calls").tag("auto")
@@ -171,50 +118,15 @@ struct LinkView: View {
                             }
                             .disabled(!model.linkState.isConnected)
                             .accessibilityIdentifier("link.phoneMic")
-                            if let p = s.helper.micPath {
-                                LabeledContent("In this call", value: CallAudioRows.micPathText(p))
-                            }
                         } else if CallAudioRows.showsMicToggle(s), let on = s.helper.micMute {
                             Toggle("Mute the Android phone's microphone", isOn: Binding(get: { on }, set: { model.setPhoneMicMute($0) }))
                                 .tint(.green).disabled(!model.linkState.isConnected)
                         }
-                        let micWarning = CallAudioRows.micWarning(denied: CallAudioRows.microphoneDenied(), last: model.micWarning)
-                        if let u = s.helper.uplink {
-                            LabeledContent("Your voice in the call", value: CallAudioRows.voiceText(u, mic: micWarning))
-                        }
-                        if let w = micWarning {
-                            Text(Microphone.text(w)).font(.footnote).foregroundStyle(.red)
-                            if w == .denied, let url = URL(string: UIApplication.openSettingsURLString) {
-                                Link("Open Settings", destination: url).font(.footnote)
-                            }
-                        }
-                        if let a = model.lastAudioStats {
-                            LabeledContent("Last call") {
-                                Text(String(format: "buffer %.0f ms · jitter %.1f ms · gaps %d", a.delayMs, a.jitterMs, a.underruns))
-                                    .font(.caption.monospacedDigit())
-                            }
-                        }
-                        Button("Run call-audio self-test") { model.runSelftest() }
-                            .disabled(!model.linkState.isConnected)
-                        if let st = model.selftest {
-                            ForEach(st.methods, id: \.self) { m in
-                                HStack(alignment: .top) {
-                                    Image(systemName: m.ok ? "checkmark.circle.fill" : "xmark.circle").foregroundStyle(m.ok ? .green : .secondary)
-                                    VStack(alignment: .leading) {
-                                        Text(m.name).font(.subheadline)
-                                        if let n = m.note { Text(n).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
-                                    }
-                                }
-                            }
+                        if CallAudioRows.microphoneDenied(), let url = URL(string: UIApplication.openSettingsURLString) {
+                            Link("Allow the microphone in Settings", destination: url).foregroundStyle(.red)
                         }
                     } header: {
                         Text("Call audio")
-                    } footer: {
-                        if let mic = s.helper.mic {
-                            Text(CallAudioRows.micFooter(mic))
-                        } else if CallAudioRows.showsMicToggle(s) {
-                            Text("Off is safest: on some Android phones muting their microphone also mutes your voice for the other side. When it is on, F register checks during each call and turns the mute off if your voice does not get through.")
-                        }
                     }
                 }
 
@@ -231,19 +143,11 @@ struct LinkView: View {
                         }
                     }
                     .accessibilityIdentifier("link.blocked")
-                } footer: {
-                    Text("Kept on the Android phone and shared by all your devices.")
                 }
 
                 Section {
-                    if let last = model.lastSync {
-                        LabeledContent("Last sync", value: last.formatted(date: .omitted, time: .shortened))
-                    }
                     Button("Sync everything again") { model.requestSync(full: true) }.disabled(!model.linkState.isConnected)
-                    NavigationLink("Link log") { LinkLogView() }
-                        .accessibilityIdentifier("link.log")
-                    NavigationLink("Send a problem report") { ProblemReportView() }
-                        .accessibilityIdentifier("link.report")
+                    NavigationLink("Advanced") { AdvancedLinkView() }
                     if model.isPaired {
                         Button("Pair again") { scanning = true }
                             .accessibilityIdentifier("link.pairAgain")
@@ -531,8 +435,6 @@ struct VPNSection: View {
             }
         } header: {
             Text("VPN")
-        } footer: {
-            Text("Turn the VPN on in its own app on the Android phone. The phone's hotspot and Bluetooth tethering do not go through it (Android sends tethered traffic straight out), so Share VPN runs a proxy on the phone whose traffic does. This iPhone can use it over the hotspot (one-time proxy setting); over Bluetooth tethering only with a proxy app.")
         }
     }
 }
@@ -740,8 +642,6 @@ struct PhoneLinksSection: View {
             }
         } header: {
             Text("Numbers in other apps")
-        } footer: {
-            Text("Copy contacts puts the Android phone's contacts in a \"F register\" group in this iPhone's Contacts, kept up to date, so the Phone app, Siri and caller ID show their names; numbers already in your own contacts are left out. Switching it off deletes exactly those copies. Calls made here also appear in the Phone app's Recents; tapping one calls back through the Android phone. To call numbers you tap in other apps, choose this app in Settings › Apps › Default Apps › Calling (needs a paid Apple developer account), or use the \"Call with\" shortcut in the Shortcuts app.")
         }
     }
 }
@@ -760,8 +660,6 @@ struct SigningSection: View {
                 }
             } header: {
                 Text("Renewal")
-            } footer: {
-                Text("Refresh the app before this date in the tool you installed it with (SideStore, AltStore or Sideloadly). A free Apple account's signature lasts 7 days.")
             }
         }
     }
@@ -1235,5 +1133,110 @@ private struct QRScanner: UIViewControllerRepresentable {
             last = value
             onCode?(value)
         }
+    }
+}
+
+/// F register: everything the Link tab used to show about call audio, plus the log and problem report, one tap away.
+struct AdvancedLinkView: View {
+    @Environment(\.appModel) private var model
+
+    var body: some View { WithPerceptionTracking { bodyContent } }
+
+    @ViewBuilder private var bodyContent: some View {
+        List {
+            if let s = model.status {
+                    Section {
+                        LabeledContent("Audio helper", value: s.helper.state == "running" ? String(localized: "Running") : String(localized: "Stopped"))
+                            .accessibilityIdentifier("link.audioHelper")
+                        if s.helper.audioUnavailable {
+                            Text("Call audio is not available on this Android phone: it needs Android 11 or later. Calls are still answered, placed and ended here, but you hear and speak on the Android phone.")
+                                .font(.footnote).foregroundStyle(.orange)
+                        } else if s.helper.audioBlocked {
+                            Text("This Android phone's software gives F register no call audio (the call sounds like silence to it). Calls are still answered, placed and ended here, but you hear and speak on the Android phone. A system update, or a self-test during a call that hears the call, turns call audio back on. If calls on the phone itself have no sound either, restart the phone once.")
+                                .font(.footnote).foregroundStyle(.orange)
+                        }
+                        if s.helper.stoppedWithoutWifi {
+                            Text("No call audio right now: the Android phone is not on Wi-Fi, so it cannot start its audio helper (Wireless debugging needs Wi-Fi). Connect it to Wi-Fi, or set up TCP debugging on it (Setup).")
+                                .font(.footnote).foregroundStyle(.orange)
+                        } else if s.helper.stopsWithoutWifi {
+                            Text("Call audio stops if the Android phone leaves Wi-Fi. To keep it, turn on USB debugging there: F register › Call audio › Turn on USB debugging.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        if s.helper.stopsOnUsbUnplug {
+                            Text("Unplugging the USB cable stops call audio: the Android phone restarts USB debugging and, without Wi-Fi, the audio helper does not come back. After unplugging, turn on Wi-Fi there for a few seconds.")
+                                .font(.footnote).foregroundStyle(.orange)
+                        }
+                        if let m = s.helper.method { LabeledContent("Inject method", value: m) }
+                        if let m = s.helper.capture { LabeledContent("Capture method", value: m) }
+                        if let q = s.helper.silent {
+                            LabeledContent("Android phone silent", value: q == "full" ? String(localized: "Yes") :
+                                q == "earpiece" ? String(localized: "Earpiece only") : String(localized: "No"))
+                        }
+                        if let mic = s.helper.mic {
+                            Picker("Android phone's microphone", selection: Binding(get: { CallAudioRows.micChoice(mic) }, set: { model.setPhoneMic($0) })) {
+                                Text("Off during calls").tag("auto")
+                                Text("Muted").tag("mute")
+                                Text("On").tag("open")
+                            }
+                            .disabled(!model.linkState.isConnected)
+                            .accessibilityIdentifier("link.phoneMic")
+                            if let p = s.helper.micPath {
+                                LabeledContent("In this call", value: CallAudioRows.micPathText(p))
+                            }
+                        } else if CallAudioRows.showsMicToggle(s), let on = s.helper.micMute {
+                            Toggle("Mute the Android phone's microphone", isOn: Binding(get: { on }, set: { model.setPhoneMicMute($0) }))
+                                .tint(.green).disabled(!model.linkState.isConnected)
+                        }
+                        let micWarning = CallAudioRows.micWarning(denied: CallAudioRows.microphoneDenied(), last: model.micWarning)
+                        if let u = s.helper.uplink {
+                            LabeledContent("Your voice in the call", value: CallAudioRows.voiceText(u, mic: micWarning))
+                        }
+                        if let w = micWarning {
+                            Text(Microphone.text(w)).font(.footnote).foregroundStyle(.red)
+                            if w == .denied, let url = URL(string: UIApplication.openSettingsURLString) {
+                                Link("Open Settings", destination: url).font(.footnote)
+                            }
+                        }
+                        if let a = model.lastAudioStats {
+                            LabeledContent("Last call") {
+                                Text(String(format: "buffer %.0f ms · jitter %.1f ms · gaps %d", a.delayMs, a.jitterMs, a.underruns))
+                                    .font(.caption.monospacedDigit())
+                            }
+                        }
+                        Button("Run call-audio self-test") { model.runSelftest() }
+                            .disabled(!model.linkState.isConnected)
+                        if let st = model.selftest {
+                            ForEach(st.methods, id: \.self) { m in
+                                HStack(alignment: .top) {
+                                    Image(systemName: m.ok ? "checkmark.circle.fill" : "xmark.circle").foregroundStyle(m.ok ? .green : .secondary)
+                                    VStack(alignment: .leading) {
+                                        Text(m.name).font(.subheadline)
+                                        if let n = m.note { Text(n).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+                                    }
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Call audio")
+                    } footer: {
+                        if let mic = s.helper.mic {
+                            Text(CallAudioRows.micFooter(mic))
+                        } else if CallAudioRows.showsMicToggle(s) {
+                            Text("Off is safest: on some Android phones muting their microphone also mutes your voice for the other side. When it is on, F register checks during each call and turns the mute off if your voice does not get through.")
+                        }
+                    }
+            }
+            Section {
+                if let last = model.lastSync {
+                    LabeledContent("Last sync", value: last.formatted(date: .omitted, time: .shortened))
+                }
+                NavigationLink("Link log") { LinkLogView() }
+                    .accessibilityIdentifier("link.log")
+                NavigationLink("Send a problem report") { ProblemReportView() }
+                    .accessibilityIdentifier("link.report")
+            }
+        }
+        .navigationTitle("Advanced")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

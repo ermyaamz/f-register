@@ -251,6 +251,12 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
             if (Build.VERSION.SDK_INT >= 31) sb.append(runCatching {
                 adb.shell("appops set ${ctx.packageName} MANAGE_ONGOING_CALLS allow 2>&1")
             }.getOrElse { "appops: ${it.message}" })
+            // Samsung's Telecom still left us unbound with only the app-op (calls never reached our InCallService, so the
+            // iPhone kept ringing and the mic stayed open). Telecom's own companion override binds us; it lives in
+            // system_server's memory until reboot, so it is set again every time the helper connects.
+            sb.append(runCatching {
+                adb.shell("telecom add-or-remove-call-companion-app ${ctx.packageName} 1 2>&1")
+            }.getOrElse { "companion: ${it.message}" })
             sb.append(runCatching { adb.shell("settings put global adb_enabled 1 2>&1") }.getOrElse { "adb_enabled: ${it.message}" })
             return sb.toString()
         }

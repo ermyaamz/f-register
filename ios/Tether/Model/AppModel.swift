@@ -223,7 +223,11 @@ final class AppModel {
         }.sorted { $0.last.date > $1.last.date }
     }
 
-    var unreadTotal: Int { conversations.reduce(0) { $0 + $1.unread } }
+    /// Unread texts outside Spam (Spam's never count, as on the iPhone).
+    var unreadTotal: Int {
+        let written = writtenThreads
+        return conversations.reduce(0) { $0 + ($1.unread > 0 && !isSpam($1, written: written) ? $1.unread : 0) }
+    }
 
     func messages(thread: Int64) -> [Sms] {
         data.sms.filter { $0.thread == thread }.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
@@ -594,6 +598,15 @@ final class AppModel {
     }
 
     var favourites: [Contact] { data.contacts.filter(\.starred) }
+
+    /// F register: deletes contacts on the Android phone (shown at once; the phone's re-sync settles it).
+    func deleteContacts(_ ids: [Int64]) {
+        guard !ids.isEmpty, requireLink() else { return }
+        let gone = Set(ids)
+        data.contacts.removeAll { gone.contains($0.id) }
+        rebuildIndex()
+        send(MsgType.contactDelete, ContactDelete(ids: ids), expectReply: true)
+    }
 
     /// Chooses which SIM carries mobile data on the Android phone.
     func setDataSim(_ sub: Int) {
@@ -1044,7 +1057,7 @@ final class AppModel {
         if notify {
             // Only texts that are still unread and recent: a reconnect must not replay old or already-read ones.
             let recent = Int64(Date().addingTimeInterval(-6 * 3600).timeIntervalSince1970 * 1000)
-            for m in fresh where m.incoming && !m.read && m.date > recent && !(appActive && openThread == m.thread) && !isMuted(m.thread) && !isBlocked(m.addr) {
+            for m in fresh where m.incoming && !m.read && m.date > recent && !(appActive && openThread == m.thread) && !isMuted(m.thread) && !isBlocked(m.addr) && !isSpam(m) {
                 Notifications.shared.showSms(m, from: displayName(m.addr), photo: photo(for: m.addr), sim: simName(m.sub))
             }
             Notifications.shared.updateBadge(unreadTotal + missedCount)

@@ -26,8 +26,6 @@ struct CallSimSection: View {
                 .id("callsim")   // -TetherDemoCallSim scrolls here (screenshots)
             } header: {
                 Text("Calls")
-            } footer: {
-                Text("Calls from Contacts, Favourites, Messages, links and Shortcuts go out on this SIM. The Keypad starts on it, and Recents calls back on the SIM the call used. Phone's default: the SIM chosen in your conversation with that number, else the Android phone's default for calls.")
             }
         }
     }

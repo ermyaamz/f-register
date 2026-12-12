@@ -393,6 +393,13 @@ class Hub(private val app: TetherApp) : ConnectionListener {
                 Log.i(TAG, "contact.star $id=$on -> $n")
                 c.send(Message(T.CONTACT_RESULT, JSONObject().put("ok", n >= 0).put("id", id).apply { if (n < 0) put("err", "Android refused the change") }, re = m.id))
             }
+            // F register: delete contacts from the iPhone (one or a selection); the contacts version changes, so clients re-sync.
+            T.CONTACT_DELETE -> bg {
+                val ids = m.b.optJSONArray("ids")?.let { a -> (0 until a.length()).map { a.getLong(it) } } ?: emptyList()
+                val n = if (ids.isEmpty()) -1 else app.contacts.delete(ids, dry(c))
+                Log.i(TAG, "contact.delete ${ids.size} -> $n")
+                c.send(Message(T.CONTACT_RESULT, JSONObject().put("ok", n >= 0).apply { if (n < 0) put("err", "Android refused the change") }, re = m.id))
+            }
             T.CALL_ANSWER -> { audio.claim(c); CallRegistry.answer(m.b.optString("cid")) }
             // "Move the call here": call audio switches to this client.
             T.CALL_TAKE -> audio.claim(c)

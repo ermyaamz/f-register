@@ -1,3 +1,4 @@
+import Contacts
 import Perception
 import SwiftUI
 import UIKit
@@ -8,15 +9,32 @@ struct ContactsView: View {
     @State private var search = ""
     @State private var adding = false
     @State private var importing = false
+    @State private var editMode: EditMode = .inactive
+    @State private var selection: Set<Int64> = []
+    /// Contacts waiting for "Delete" to be confirmed (one from its menu, or the selected ones).
+    @State private var deleting: [Contact] = []
+
+    private var selecting: Bool { editMode.isEditing }
+
+    private func startSelecting(_ first: Int64? = nil) {
+        hideKeyboard()
+        selection = first.map { [$0] } ?? []
+        withAnimation { editMode = .active }
+    }
+
+    private func finishSelecting() {
+        selection = []
+        withAnimation { editMode = .inactive }
+    }
 
     var body: some View { WithPerceptionTracking { bodyContent } }
 
     @ViewBuilder private var bodyContent: some View {
         NavigationStack {
           ScrollViewReader { proxy in
-            List {
+            List(selection: selecting ? $selection : nil) {
                 // Favourites first, as in the Phone app (the Android phone's starred contacts).
-                if search.isEmpty && !model.favourites.isEmpty {
+                if search.isEmpty && !selecting && !model.favourites.isEmpty {
                     Section("Favourites") {
                         ForEach(model.favourites) { c in FavouriteRow(contact: c) }
                     }
@@ -24,17 +42,20 @@ struct ContactsView: View {
                 // F register: A, B, C… sections like the iPhone's Contacts.
                 ForEach(sections, id: \.key) { sec in
                     Section {
-                        ForEach(sec.contacts) { c in ContactRow(contact: c) }
+                        ForEach(sec.contacts) { c in
+                            ContactRow(contact: c, select: { startSelecting(c.id) }, delete: { deleting = [c] }).tag(c.id)
+                        }
                     } header: { Text(sec.key).id("sec.\(sec.key)") }
                 }
             }
             .overlay(alignment: .trailing) {
-                if search.isEmpty && sections.count > 1 {
+                if search.isEmpty && !selecting && sections.count > 1 {
                     SectionIndex(keys: sections.map(\.key)) { key in proxy.scrollTo("sec.\(key)", anchor: .top) }
                 }
             }
           }
             .listStyle(.plain)
+            .environment(\.editMode, $editMode)
             .animation(.easeInOut(duration: 0.22), value: search)
             .accessibilityIdentifier("contacts.list")
             .overlay {
@@ -44,7 +65,38 @@ struct ContactsView: View {
             .scrollDismissesKeyboard(.immediately)
             .refreshable { model.requestSync() }
             .navigationTitle("Contacts")
+            .confirmationDialog(deleting.count == 1 ? deleting[0].name : "\(deleting.count) Contacts",
+                                isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }), titleVisibility: .visible) {
+                Button(deleting.count == 1 ? "Delete Contact" : "Delete \(deleting.count) Contacts", role: .destructive) {
+                    model.deleteContacts(deleting.map(\.id))
+                    deleting = []
+                    finishSelecting()
+                }
+            } message: {
+                Text("This contact will be deleted from your Android phone.")
+            }
+            .toolbar(selecting ? .hidden : .automatic, for: .tabBar)
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    if selecting {
+                        Button("Done") { finishSelecting() }.fontWeight(.semibold)
+                    } else {
+                        Button("Select") { startSelecting() }.disabled(model.data.contacts.isEmpty)
+                    }
+                }
+                ToolbarItemGroup(placement: .bottomBar) {
+                    if selecting {
+                        Button { ContactShare.present(model.data.contacts.filter { selection.contains($0.id) }) } label: {
+                            Image(systemName: "square.and.arrow.up")
+                        }
+                        .disabled(selection.isEmpty)
+                        Spacer()
+                        Text("\(selection.count) Selected").font(.subheadline).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Delete", role: .destructive) { deleting = model.data.contacts.filter { selection.contains($0.id) } }
+                            .disabled(selection.isEmpty || !model.linkState.isConnected)
+                    }
+                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
                         Button { hideKeyboard(); adding = true } label: { Label("New contact", systemImage: "person.badge.plus") }
@@ -62,7 +114,7 @@ struct ContactsView: View {
         }
     }
 
-    /// Contacts grouped by first letter: A–Z, then other alphabets (Persian…), then # for numbers and symbols.
+    /// Contacts grouped by first letter: # (numbers, symbols, emoji) first, then A–Z, then other alphabets (Persian…).
     private var sections: [(key: String, contacts: [Contact])] {
         let groups = Dictionary(grouping: filtered) { ContactsView.sectionKey($0.name) }
         return groups.keys.sorted(by: ContactsView.keyOrder).map { k in
@@ -77,7 +129,8 @@ struct ContactsView: View {
     }
 
     static func keyOrder(_ a: String, _ b: String) -> Bool {
-        func rank(_ k: String) -> Int { k == "#" ? 2 : (k.unicodeScalars.first.map { $0.isASCII } ?? false) ? 0 : 1 }
+        // F register: "#" on top: names that start with a symbol or emoji are put there on purpose.
+        func rank(_ k: String) -> Int { k == "#" ? 0 : (k.unicodeScalars.first.map { $0.isASCII } ?? false) ? 1 : 2 }
         let ra = rank(a), rb = rank(b)
         return ra != rb ? ra < rb : a.localizedCompare(b) == .orderedAscending
     }
@@ -94,6 +147,8 @@ struct ContactsView: View {
 struct ContactRow: View {
     @Environment(\.appModel) private var model
     let contact: Contact
+    var select: () -> Void = {}
+    var delete: () -> Void = {}
 
     var body: some View { WithPerceptionTracking { bodyContent } }
 
@@ -108,6 +163,17 @@ struct ContactRow: View {
             }
         }
         .accessibilityIdentifier("contact.\(contact.id)")
+        .contextMenu {
+            if let p = contact.phones.first {
+                Button { model.call(p.n, rememberedFor: p.n) } label: { Label("Call", systemImage: "phone") }
+                Button { message(p.n) } label: { Label("Message", systemImage: "message") }
+                Button { UIPasteboard.general.string = p.n } label: { Label("Copy Number", systemImage: "doc.on.doc") }
+            }
+            Button { ContactShare.present([contact]) } label: { Label("Share Contact", systemImage: "square.and.arrow.up") }
+            Button(action: select) { Label("Select", systemImage: "checkmark.circle") }
+            Button(role: .destructive, action: delete) { Label("Delete Contact", systemImage: "trash") }
+                .disabled(!model.linkState.isConnected)
+        }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             if let p = contact.phones.first {
                 Button {
@@ -120,10 +186,14 @@ struct ContactRow: View {
             if let p = contact.phones.first {
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    if let t = model.thread(for: p.n) { Router.shared.open(thread: t) } else { Router.shared.compose(to: p.n) }
+                    message(p.n)
                 } label: { Label("Message", systemImage: "message.fill") }.tint(.blue)
             }
         }
+    }
+
+    private func message(_ n: String) {
+        if let t = model.thread(for: n) { Router.shared.open(thread: t) } else { Router.shared.compose(to: n) }
     }
 }
 
@@ -198,10 +268,15 @@ struct ContactDetailView: View {
     @Environment(\.appModel) private var model
     /// The contact as it was when the row was tapped; the live copy follows edits and re-syncs.
     let original: Contact
+    /// Calls with this contact, when opened from Recents.
+    let history: [CallEntry]
     @State private var editing = false
     @State private var confirmBlock = false
+    /// The owner's own iPhone contact with these numbers: its name, photo and details win.
+    @State private var card: CNContact?
+    @State private var fullCard: CNContact?
 
-    init(contact: Contact) { original = contact }
+    init(contact: Contact, history: [CallEntry] = []) { original = contact; self.history = history }
     private var contact: Contact { model.data.contacts.first { $0.id == original.id } ?? original }
 
     var body: some View { WithPerceptionTracking { bodyContent } }
@@ -210,12 +285,14 @@ struct ContactDetailView: View {
         List {
             Section {
                 VStack(spacing: 10) {
-                    Avatar(name: contact.name, photo: contact.photo, size: 96)
-                    Text(contact.name).font(.title2.weight(.semibold))
+                    Avatar(name: title, photo: card?.thumbnailImageData?.base64EncodedString() ?? contact.photo, size: 96)
+                    Text(title).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
+                    if let sub = subtitle { Text(sub).font(.subheadline).foregroundStyle(.secondary) }
                 }
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
             }
+            CallHistorySection(history: history)
             Section {
                 ForEach(contact.phones, id: \.self) { p in
                     HStack {
@@ -233,11 +310,18 @@ struct ContactDetailView: View {
                             .buttonStyle(.borderless).padding(.leading, 12)
                     }
                 }
-                ForEach(contact.emails, id: \.self) { e in
+                ForEach(emails, id: \.self) { e in
                     VStack(alignment: .leading) {
                         Text("Email").font(.caption).foregroundStyle(.secondary)
                         Text(e)
                     }
+                }
+            }
+            if let card { iPhoneDetails(card) }
+            Section {
+                Button("Share Contact") { ContactShare.present([contact]) }
+                if card != nil {
+                    Button("Show iPhone Contact") { if let id = card?.identifier { fullCard = IPhoneCard.full(id) } }
                 }
             }
             if !contact.phones.isEmpty {
@@ -279,6 +363,59 @@ struct ContactDetailView: View {
         .sheet(isPresented: $editing) {
             EditContactView(contact: contact).environment(\.appModel, AppModel.shared).environment(\.router, Router.shared)
         }
+        .sheet(isPresented: Binding(get: { fullCard != nil }, set: { if !$0 { fullCard = nil } })) {
+            if let fullCard { IPhoneContactCard(contact: fullCard).ignoresSafeArea() }
+        }
+        .task(id: contact.phones.map(\.n)) { card = await IPhoneCard.find(numbers: contact.phones.map(\.n)) }
+    }
+
+    private var title: String {
+        if let card, let n = CNContactFormatter.string(from: card, style: .fullName), !n.isEmpty { return n }
+        return contact.name
+    }
+
+    private var subtitle: String? {
+        guard let card else { return nil }
+        let s = [card.jobTitle, card.organizationName].filter { !$0.isEmpty }.joined(separator: " · ")
+        return s.isEmpty ? nil : s
+    }
+
+    /// Android's emails plus any only the iPhone contact has.
+    private var emails: [String] {
+        let more = (card?.emailAddresses ?? []).map { $0.value as String }
+        return contact.emails + more.filter { m in !contact.emails.contains { $0.caseInsensitiveCompare(m) == .orderedSame } }
+    }
+
+    @ViewBuilder private func iPhoneDetails(_ c: CNContact) -> some View {
+        let addresses = c.postalAddresses.map { CNPostalAddressFormatter.string(from: $0.value, style: .mailingAddress) }
+        let urls = c.urlAddresses.map { $0.value as String }
+        let bday = c.birthday.flatMap(Self.birthday)
+        if bday != nil || !addresses.isEmpty || !urls.isEmpty {
+            Section {
+                if let bday {
+                    VStack(alignment: .leading) { Text("Birthday").font(.caption).foregroundStyle(.secondary); Text(bday) }
+                }
+                ForEach(addresses, id: \.self) { a in
+                    VStack(alignment: .leading) { Text("Address").font(.caption).foregroundStyle(.secondary); Text(a) }
+                }
+                ForEach(urls, id: \.self) { u in
+                    VStack(alignment: .leading) {
+                        Text("Website").font(.caption).foregroundStyle(.secondary)
+                        if let url = URL(string: u.contains("://") ? u : "https://" + u) { Link(u, destination: url) } else { Text(u) }
+                    }
+                }
+            }
+        }
+    }
+
+    private static func birthday(_ d: DateComponents) -> String? {
+        var c = d
+        let noYear = c.year == nil
+        if noYear { c.year = 2000 }
+        guard let date = Calendar(identifier: .gregorian).date(from: c) else { return nil }
+        let f = DateFormatter()
+        f.setLocalizedDateFormatFromTemplate(noYear ? "MMMMd" : "yMMMMd")
+        return f.string(from: date)
     }
 
     private func openThread(_ number: String) {
@@ -294,9 +431,11 @@ struct AddContactView: View {
     @Environment(\.appModel) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @State private var phone = ""
+    @State private var phone: String
     @State private var type = "mobile"
     @State private var email = ""
+
+    init(phone: String = "") { _phone = State(initialValue: phone) }
 
     var body: some View { WithPerceptionTracking { bodyContent } }
 
