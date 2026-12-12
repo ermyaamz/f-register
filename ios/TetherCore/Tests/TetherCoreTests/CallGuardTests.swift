@@ -1,0 +1,70 @@
+import XCTest
+@testable import TetherCore
+
+final class CallGuardTests: XCTestCase {
+    func testNewCallAfterAnEndedOneIsNeverBlocked() {
+        var g = HangUpGuard()
+        g.hungUp("aaaa1111", at: Date())
+        XCTAssertEqual(g.check(cid: "bbbb2222", ended: false), .pass)     // the next call rings / dials normally
+        XCTAssertEqual(g.check(cid: "bbbb2222", ended: true), .pass)
+    }
+
+    func testLateStatesForAHungUpCallAreDropped() {
+        var g = HangUpGuard()
+        let t = Date()
+        g.hungUp("c1", at: t)
+        XCTAssertEqual(g.check(cid: "c1", ended: false, now: t.addingTimeInterval(0.5)), .drop)
+        XCTAssertEqual(g.check(cid: "c1", ended: false, now: t.addingTimeInterval(2.5)), .dropAndResend)
+        XCTAssertEqual(g.check(cid: "c1", ended: false, now: t.addingTimeInterval(3)), .drop)   // re-armed
+        XCTAssertEqual(g.check(cid: "c1", ended: true, now: t.addingTimeInterval(4)), .pass)
+        XCTAssertEqual(g.check(cid: "c1", ended: false, now: t.addingTimeInterval(4.5)), .drop, "a late state after the end")
+        XCTAssertEqual(g.check(cid: "c1", ended: false, now: t.addingTimeInterval(33)), .drop)
+        XCTAssertFalse(g.contains("c1"), "forgotten after 30 s")
+    }
+
+    /// 2026-12-06: the network took 5.2 s to confirm a hang-up; Android reverted the call to active after its 5 s wait,
+    /// after the iPhone had already shown it ended, and the revert showed the call again as "active elsewhere".
+    func testARevertedHangUpAfterTheEndIsNotShownAgain() {
+        var g = HangUpGuard()
+        let t = Date()
+        g.hungUp("c1", at: t)
+        XCTAssertEqual(g.check(cid: "c1", ended: true, now: t.addingTimeInterval(0.1)), .pass)
+        XCTAssertEqual(g.check(cid: "c1", ended: false, now: t.addingTimeInterval(5.2)), .dropAndResend, "hang up again")
+        XCTAssertEqual(g.check(cid: "c1", ended: true, now: t.addingTimeInterval(5.4)), .pass)
+    }
+
+    func testLinkDropResetsEverything() {
+        var g = HangUpGuard()
+        g.hungUp("c1"); g.reset()
+        XCTAssertEqual(g.check(cid: "c1", ended: false), .pass)
+    }
+
+    /// A call.answer lost on the link (protocol §4): the Android phone re-sends "ringing", and the answer goes again.
+    func testAnAnswerIsSentAgainWhileTheCallStillRings() {
+        var g = AnswerGuard()
+        let t = Date()
+        g.answered("c1", at: t)
+        XCTAssertFalse(g.shouldResend(cid: "c1", stillRinging: true, now: t.addingTimeInterval(0.5)), "the answer is on its way")
+        XCTAssertTrue(g.shouldResend(cid: "c1", stillRinging: true, now: t.addingTimeInterval(2.5)))
+        XCTAssertFalse(g.shouldResend(cid: "c1", stillRinging: true, now: t.addingTimeInterval(3)), "re-armed")
+        XCTAssertTrue(g.shouldResend(cid: "c1", stillRinging: true, now: t.addingTimeInterval(4.6)))
+        XCTAssertFalse(g.shouldResend(cid: "c1", stillRinging: false, now: t.addingTimeInterval(5)), "connected")
+        XCTAssertFalse(g.contains("c1"))
+        XCTAssertFalse(g.shouldResend(cid: "c1", stillRinging: true, now: t.addingTimeInterval(9)), "never after that")
+    }
+
+    func testAnAnswerIsNeverSentForOtherCallsOrAfterAHangUpOrAReset() {
+        var g = AnswerGuard()
+        let t = Date()
+        XCTAssertFalse(g.shouldResend(cid: "c1", stillRinging: true, now: t), "not answered here")
+        g.answered("c1", at: t)
+        XCTAssertFalse(g.shouldResend(cid: "c2", stillRinging: true, now: t.addingTimeInterval(5)))
+        g.forget("c1")   // hung up here
+        XCTAssertFalse(g.shouldResend(cid: "c1", stillRinging: true, now: t.addingTimeInterval(5)))
+        g.answered("c3", at: t); g.reset()
+        XCTAssertFalse(g.shouldResend(cid: "c3", stillRinging: true, now: t.addingTimeInterval(5)))
+        g.answered("c4", at: t)
+        XCTAssertFalse(g.shouldResend(cid: "c4", stillRinging: true, now: t.addingTimeInterval(31)), "gave up")
+        XCTAssertFalse(g.contains("c4"))
+    }
+}

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Turkish is best effort (#39): a string not yet in Turkish shows in English, and app names stay untranslated, so
+     only Turkish is exempt from MissingTranslation. Persian stays complete. -->
+<lint>
+    <issue id="MissingTranslation">
+        <ignore regexp="&quot;tr&quot; \(Turkish\)" />
+    </issue>
+</lint>

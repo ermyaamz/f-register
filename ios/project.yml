@@ -1,26 +1,106 @@
-name: FRegister
+# XcodeGen spec. Generate the project with:  cd ios && xcodegen generate
+name: Tether
 options:
-  bundleIdPrefix: com.fregister
+  bundleIdPrefix: app.tether
   deploymentTarget:
-    iOS: "26.0"
+    iOS: "16.0"
+  developmentLanguage: en
+  createIntermediateGroups: true
 settings:
   base:
     SWIFT_VERSION: "5.0"
+    # Written by tools/release.sh from VERSION (MARKETING_VERSION without a pre-release suffix, as App Store rules
+    # want; CURRENT_PROJECT_VERSION = the Android versionCode). The release workflow checks they agree.
+    MARKETING_VERSION: "1.3.8"
+    CURRENT_PROJECT_VERSION: "1030899"
+    # Team, bundle id and display name come from Config/Tether.xcconfig + Config/Local.xcconfig (docs/BUILD.md).
+    CODE_SIGN_STYLE: Automatic
+packages:
+  TetherCore:
+    path: TetherCore
+  Perception:
+    url: https://github.com/pointfreeco/swift-perception
+    from: 2.0.9
 targets:
-  FRegister:
+  Tether:
     type: application
     platform: iOS
     sources:
-      - FRegister
+      - path: Tether
+    dependencies:
+      - package: TetherCore
+        product: TetherCore
+      - package: Perception
+        product: Perception
+    configFiles:
+      Debug: Config/Tether.xcconfig
+      Release: Config/Tether.xcconfig
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.fregister.ios
-        PRODUCT_NAME: FRegister
-        INFOPLIST_FILE: Info.plist
-        GENERATE_INFOPLIST_FILE: NO
-        MARKETING_VERSION: 0.1.1
-        CURRENT_PROJECT_VERSION: 2
-        TARGETED_DEVICE_FAMILY: 1
+        TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        ENABLE_PREVIEWS: NO
-        IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INFOPLIST_FILE: Tether/Resources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        SUPPORTS_MACCATALYST: NO
+        # Paid-team entitlements: Communication Notifications (sender's picture in notifications) and Default Calling
+        # App (com.apple.developer.calling-app, iOS 18.2+: tel: links open this app). tools/reinstall-ios.sh first builds with
+        # TETHER_ENTITLEMENTS=Tether/Resources/Tether.entitlements TETHER_COMM_NOTIFICATIONS=YES and falls back to
+        # these defaults (no entitlement) when the signing service refuses it.
+        TETHER_ENTITLEMENTS: ""
+        TETHER_COMM_NOTIFICATIONS: "NO"
+        CODE_SIGN_ENTITLEMENTS: $(TETHER_ENTITLEMENTS)
+  TetherTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: TetherTests
+    dependencies:
+      - target: Tether
+      - package: TetherCore
+        product: TetherCore
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: app.tether.tests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Tether.app/Tether
+        BUNDLE_LOADER: $(TEST_HOST)
+        CODE_SIGNING_ALLOWED: NO
+  # Drives the real screens in the Simulator with the Debug demo data (-TetherDemo…, App/DemoData.swift): taps, menus,
+  # sheets, the call screen, Persian right to left. Run with the TetherUI scheme (docs/TESTING.md).
+  TetherUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: TetherUITests
+    dependencies:
+      - target: Tether
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: app.tether.uitests
+        TEST_TARGET_NAME: Tether
+        TARGETED_DEVICE_FAMILY: "1,2"
+schemes:
+  Tether:
+    build:
+      targets:
+        Tether: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - TetherTests
+      # The protocol / crypto / framing tests live in the TetherCore package:
+      #   cd ios/TetherCore && ./test.sh   (or open Package.swift in Xcode and press ⌘U)
+  # The UI tests on their own (a minute or three): tools/test-all.sh and CI run them after the unit tests.
+  TetherUI:
+    build:
+      targets:
+        Tether: all
+        TetherUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - TetherUITests

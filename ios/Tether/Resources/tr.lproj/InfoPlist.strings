@@ -1,0 +1,5 @@
+/* Turkish permission texts. The app's display name stays as it is (not translated). */
+"NSBluetoothAlwaysUsageDescription" = "Tether, bu iPhone'a aramalarını ve mesajlarını getirmek için Android telefonunuza Bluetooth üzerinden bağlanır.";
+"NSCameraUsageDescription" = "Kamera, Android telefonda gösterilen eşleştirme kodunu tarar.";
+"NSMicrophoneUsageDescription" = "Sesiniz arama sırasında Android telefona gönderilir.";
+"NSContactsUsageDescription" = "Bu iPhone'da seçtiğiniz kişiler Android telefonunuza kopyalanır; \"Kişileri bu iPhone'a kopyala\" açıksa Android telefonun kişileri burada Tether grubuna kopyalanır.";

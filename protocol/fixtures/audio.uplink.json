@@ -1,0 +1,16 @@
+{
+  "t": "audio.uplink",
+  "dir": "phone-to-client",
+  "variants": {
+    "full": {
+      "on": false
+    },
+    "on": {
+      "on": true
+    },
+    "unknown": {
+      "on": false,
+      "future": 1
+    }
+  }
+}

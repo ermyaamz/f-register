@@ -1,21 +1,38 @@
-# Android
+.DS_Store
+.build/
+.swiftpm/
+# The Swift SDK is a library: its dependency versions are resolved by the package that uses it.
+/Package.resolved
+examples/swift/*/Package.resolved
+/build-sdk/
+*.xcuserstate
+xcuserdata/
+DerivedData/
 android/.gradle/
-android/build/
-android/app/build/
+android/**/build/
 android/local.properties
 android/.kotlin/
-.idea/
-.kotlin/
-*.iml
-
-# iOS
-ios/*.xcodeproj/
-ios/build/
-build/
-DerivedData/
-.DS_Store
-
-# local only
-claude/
+android/.idea/
 *.apk
+*.dex
+tools/out/
+ios/build/
+ios/build-check/
+ios/build-sim/
+ios/build-gen/
+ios/build-test/
+ios/build-ui/
+ios/build-release/
+__pycache__/
+ios/build-sim-ent/
+ios/.idea/
+
+# Local configuration (copy the .example files; see docs/BUILD.md)
+ios/Config/Local.xcconfig
+tools/local.env
+
+tools/private-patterns.txt
+
+# F register (private)
+claude/
 *.ipa

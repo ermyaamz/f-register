@@ -1,0 +1,19 @@
+{
+  "t": "sms.schedule",
+  "dir": "client-to-phone",
+  "variants": {
+    "full": {
+      "id": "c1f0a2",
+      "to": "+10000000001",
+      "body": "Happy birthday!",
+      "at": 1764316800000,
+      "sub": 1
+    },
+    "old": {
+      "id": "c1f0a3",
+      "to": "+10000000002",
+      "body": "See you",
+      "at": 1764320400000
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "t": "ussd.result",
+  "dir": "phone-to-client",
+  "variants": {
+    "full": {
+      "ok": true,
+      "text": "Balance: 10.00"
+    },
+    "old": {
+      "ok": false,
+      "err": "Not a carrier code (like *123#)"
+    },
+    "menu": {
+      "ok": true,
+      "text": "1. Balance\n2. Packages",
+      "session": true
+    }
+  }
+}

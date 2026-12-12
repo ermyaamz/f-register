@@ -1,0 +1,11 @@
+{
+  "android": {
+    "core": 75.0,
+    "helper": 10.0,
+    "app": 51.0,
+    "client": 66.0
+  },
+  "swift": {
+    "TetherCore": 70.0
+  }
+}

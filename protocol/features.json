@@ -1,0 +1,584 @@
+{
+  "messages": {
+    "ping": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubSyncTest.kt", "tests": ["pingIsAnsweredWithItsTimestamp"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/SessionTest.kt", "tests": ["pingIsAnsweredAndTheRoundTripMeasured"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelReceivedTests.swift", "tests": ["testCoreErrorPingAndPongChangeNothing"]}]
+    },
+    "pong": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubSyncTest.kt", "tests": ["pingIsAnsweredWithItsTimestamp"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/SessionTest.kt", "tests": ["pingIsAnsweredAndTheRoundTripMeasured"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelReceivedTests.swift", "tests": ["testCoreErrorPingAndPongChangeNothing"]}]
+    },
+    "status": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubSyncTest.kt", "tests": ["linkUpSendsTheCallListThenAStatusWithThisClient"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientMessagesTest.kt", "tests": ["notificationsSayWhoAndOnWhichSim"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelReceivedTests.swift", "tests": ["testStatusFullFields", "testStatusClientsHelperAndTools"]}]
+    },
+    "sync": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubSyncTest.kt", "tests": ["fullSyncSendsEverythingInOrderAndNamesTheClient", "incrementalSyncSendsOnlyNewerRowsAndContactsOnlyWhenChanged"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientStateTest.kt", "tests": ["syncAsksFromTheLastCompletedSyncNotFromALiveText"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testSyncOnLinkUp", "testFirstSyncAsksForEverything"]}]
+    },
+    "sms.batch": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubSyncTest.kt", "tests": ["fullSyncSendsEverythingInOrderAndNamesTheClient", "bigSyncsArePagedUnderTheRecordLimit"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientStateTest.kt", "tests": ["aRowSentAgainReplacesItNeverDuplicates"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelReceivedTests.swift", "tests": ["testSmsBatchBuildsConversations"]}]
+    },
+    "sms.new": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubTextsTest.kt", "tests": ["aNewTextIsPushedLiveButNotFromABlockedSender"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientMessagesTest.kt", "tests": ["aPlaceholdersConversationFollowsTheRealThread"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelReceivedTests.swift", "tests": ["testSmsMergeById", "testSmsNewWireFields"]}]
+    },
+    "sms.send": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubTextsTest.kt", "tests": ["smsSendHandsTheTextToTheRadioAndReportsSentThenDelivered", "anEmptyTextIsRefusedAtOnceAndNeverReachesTheRadio"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/SessionTest.kt", "tests": ["sendTextThenRealRowReplacesThePlaceholder", "offlineTextsWaitInTheOutboxAndGoOnReconnect"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testSmsSendAndResult", "testOutboxSentOnLinkUp"]}]
+    },
+    "sms.read": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubTextsTest.kt", "tests": ["readOnAClientMarksTheThreadReadHereAndTellsTheOtherClients"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientStateTest.kt", "tests": ["readOnThePhoneMovesTheMarkForwardOnly", "readWhileOfflineIsSentWithTheNextSync"]}],
+      "ios": [
+        {"file": "ios/TetherTests/AppModelReceivedTests.swift", "tests": ["testSmsRead"]},
+        {"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testMarkReadSendsSmsRead"]}
+      ]
+    },
+    "sms.unread": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubSyncTest.kt", "tests": ["fullSyncSendsEverythingInOrderAndNamesTheClient"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientStateTest.kt", "tests": ["unreadPartialListLeavesOlderRowsAlone"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelReceivedTests.swift", "tests": ["testSmsUnread", "testSmsUnreadCappedList"]}]
+    },
+    "sms.result": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubTextsTest.kt", "tests": ["smsSendHandsTheTextToTheRadioAndReportsSentThenDelivered", "aRefusedTextIsReportedFailedWithTheRadiosError"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientMessagesTest.kt", "tests": ["deliveryStateSurvivesARestart"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testSmsSendAndResult", "testSmsResultForAnotherRequestIgnored"]}]
+    },
+    "sms.delete": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubTextsTest.kt", "tests": ["deleteByIdsRemovesTheRowsAndEveryClientHearsIt", "deletingAConversationRemovesItAllAndUnmutesIt"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testSmsDeleteBodies"]}]
+    },
+    "sms.deleted": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubTextsTest.kt", "tests": ["deleteByIdsRemovesTheRowsAndEveryClientHearsIt"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientMessagesTest.kt", "tests": ["deliveredNotificationsAreClearedWhenTheirTextsAreSeenOrGone"]}],
+      "ios": [
+        {"file": "ios/TetherTests/AppModelReceivedTests.swift", "tests": ["testSmsDeleted"]},
+        {"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testRefusedDeleteAsksForAFullSync"]}
+      ]
+    },
+    "sms.schedule": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubTextsTest.kt", "tests": ["scheduledTextsAreKeptListedToEveryClientAndUnscheduled", "anInvalidScheduleIsRefusedWithItsReasonAndNotKept"]}],
+      "client": [
+        {"file": "android/client/src/test/java/app/tether/client/ScheduleTest.kt", "tests": ["scheduledThenListedByThePhone"]},
+        {"file": "android/client/src/test/java/app/tether/client/ClientMessagesTest.kt", "tests": ["schedulingTakesTheDraftAndRefusesEmptyTexts"]}
+      ]
+    },
+    "sms.unschedule": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubTextsTest.kt", "tests": ["scheduledTextsAreKeptListedToEveryClientAndUnscheduled"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientMessagesTest.kt", "tests": ["unscheduleTakesItOffAndNeedsTheLink"]}]
+    },
+    "sms.scheduled": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubTextsTest.kt", "tests": ["scheduledTextsAreKeptListedToEveryClientAndUnscheduled"]}],
+      "client": [
+        {"file": "android/client/src/test/java/app/tether/client/ScheduleTest.kt", "tests": ["scheduledThenListedByThePhone"]},
+        {"file": "android/client/src/test/java/app/tether/client/ClientMessagesTest.kt", "tests": ["aRefusedScheduleSaysWhyAndThePhonesListWins"]}
+      ],
+      "ios": [{"file": "ios/TetherTests/AppModelReceivedTests.swift", "tests": ["testSmsScheduledIgnoredByThisApp"]}]
+    },
+    "contacts.batch": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubSyncTest.kt", "tests": ["fullSyncSendsEverythingInOrderAndNamesTheClient", "incrementalSyncSendsOnlyNewerRowsAndContactsOnlyWhenChanged"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientMessagesTest.kt", "tests": ["contactPhotosAreFoundByNumber"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelReceivedTests.swift", "tests": ["testContactsPaged", "testContactsSyncCutByLinkLossStartsClean"]}]
+    },
+    "contact.add": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubContactsTest.kt", "tests": ["contactAddInsertsADeviceContactWithItsNumbersLabelsAndAddresses"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientMessagesTest.kt", "tests": ["contactAddAndUpdateSendTheirBodies"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testContactAddUpdateStarBodies", "testContactImportRunOverTheLink"]}]
+    },
+    "contact.update": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubContactsTest.kt", "tests": ["contactUpdateReplacesNameAndNumbersAndKeepsACustomKindNobodyChanged", "contactUpdateOfAReadOnlyContactIsRefusedWithAReason"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientMessagesTest.kt", "tests": ["contactAddAndUpdateSendTheirBodies"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testContactAddUpdateStarBodies"]}]
+    },
+    "contact.star": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubContactsTest.kt", "tests": ["contactStarSetsAndClearsTheFavourite"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testContactAddUpdateStarBodies"]}]
+    },
+    "contact.result": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubContactsTest.kt", "tests": ["contactAddInsertsADeviceContactWithItsNumbersLabelsAndAddresses", "contactUpdateOfAReadOnlyContactIsRefusedWithAReason"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testContactResult"]}]
+    },
+    "calls.batch": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubContactsTest.kt", "tests": ["aNewCallLogRowIsPushedToTheClients"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientMessagesTest.kt", "tests": ["callsBatchMergesByIdNewestFirst"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelReceivedTests.swift", "tests": ["testFirstCallSyncIsSeenThenMissedCounts", "testCallsBatchMergeAndCap"]}]
+    },
+    "calls.delete": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubContactsTest.kt", "tests": ["callsDeleteRemovesRowsOrTheWholeLogAndEveryClientHearsIt"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientMessagesTest.kt", "tests": ["clearRecentsSendsAllAndEmptiesAtOnce"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testCallsDeleteBodies"]}]
+    },
+    "calls.deleted": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubContactsTest.kt", "tests": ["callsDeleteRemovesRowsOrTheWholeLogAndEveryClientHearsIt"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientMessagesTest.kt", "tests": ["aRefusedCallsDeleteSaysSoAndResyncsInFull"]}],
+      "ios": [
+        {"file": "ios/TetherTests/AppModelReceivedTests.swift", "tests": ["testCallsDeleted"]},
+        {"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testRefusedDeleteAsksForAFullSync"]}
+      ]
+    },
+    "call.state": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubCallsTest.kt", "tests": ["aRingingCallReachesEveryClientAndIsInTheCallListOfALateOne", "theEndOfACallIsSentOnce"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/CallTrackerTest.kt", "tests": ["stateSequences"]}],
+      "ios": [{"file": "ios/TetherTests/CallSignallingTests.swift", "tests": ["testIncomingCallFromRingToEnd", "testEndedCallToneFromTheWire"]}]
+    },
+    "call.list": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubCallsTest.kt", "tests": ["aRingingCallReachesEveryClientAndIsInTheCallListOfALateOne"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientCoreTest.kt", "tests": ["callListStartsEveryLiveCallAndEndsTheGoneOnes"]}],
+      "ios": [{"file": "ios/TetherTests/CallSignallingTests.swift", "tests": ["testCallListAfterReconnect"]}]
+    },
+    "call.answer": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubCallsTest.kt", "tests": ["answerRejectEndHoldAndDtmfReachTelecom"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/CallTrackerTest.kt", "tests": ["answerHoldDtmfMuteGoToThePhone"]}],
+      "ios": [{"file": "ios/TetherTests/CallSignallingTests.swift", "tests": ["testIncomingCallFromRingToEnd"]}]
+    },
+    "call.reject": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubCallsTest.kt", "tests": ["answerRejectEndHoldAndDtmfReachTelecom", "rejectingARingingCallRejectsItAndEndingARingingCallToo"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/SessionTest.kt", "tests": ["incomingCallAnswerAudioBothWaysAndEnd"]}],
+      "ios": [{"file": "ios/TetherTests/CallSignallingTests.swift", "tests": ["testDeclineSendsRejectAndLateRingIsDropped"]}]
+    },
+    "call.end": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubCallsTest.kt", "tests": ["answerRejectEndHoldAndDtmfReachTelecom", "anUnknownCallIdEndsTheOnlyCallButNeverAnswersAGuess"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/SessionTest.kt", "tests": ["incomingCallAnswerAudioBothWaysAndEnd"]}],
+      "ios": [{"file": "ios/TetherTests/CallSignallingTests.swift", "tests": ["testIncomingCallFromRingToEnd"]}]
+    },
+    "call.hold": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubCallsTest.kt", "tests": ["answerRejectEndHoldAndDtmfReachTelecom"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/CallTrackerTest.kt", "tests": ["answerHoldDtmfMuteGoToThePhone"]}],
+      "ios": [{"file": "ios/TetherTests/CallSignallingTests.swift", "tests": ["testIncomingCallFromRingToEnd"]}]
+    },
+    "call.mute": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubCallsTest.kt", "tests": ["answerRejectEndHoldAndDtmfReachTelecom"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/CallTrackerTest.kt", "tests": ["answerHoldDtmfMuteGoToThePhone"]}],
+      "ios": [{"file": "ios/TetherTests/CallSignallingTests.swift", "tests": ["testIncomingCallFromRingToEnd"]}]
+    },
+    "call.dtmf": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubCallsTest.kt", "tests": ["answerRejectEndHoldAndDtmfReachTelecom"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/CallTrackerTest.kt", "tests": ["answerHoldDtmfMuteGoToThePhone"]}],
+      "ios": [{"file": "ios/TetherTests/CallSignallingTests.swift", "tests": ["testIncomingCallFromRingToEnd"]}]
+    },
+    "call.dial": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubCallsTest.kt", "tests": ["dialPlacesTheCallThroughTelecomAndAnswersCallDialed"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/SessionTest.kt", "tests": ["outgoingCallFromThisPhone"]}],
+      "ios": [{"file": "ios/TetherTests/CallSignallingTests.swift", "tests": ["testDialRefused", "testDialAcceptedBindsTheReportedCall"]}]
+    },
+    "call.dialed": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubCallsTest.kt", "tests": ["dialPlacesTheCallThroughTelecomAndAnswersCallDialed"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientCoreTest.kt", "tests": ["aRefusedDialSaysWhyAndEndsTheDial", "anAcceptedDialWaitsForTheCall"]}],
+      "ios": [{"file": "ios/TetherTests/CallSignallingTests.swift", "tests": ["testDialRefused", "testDialAcceptedBindsTheReportedCall"]}]
+    },
+    "call.take": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubCallsTest.kt", "tests": ["aCallAnsweredOnOneClientShowsElsewhereOnTheOther"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/CallTrackerTest.kt", "tests": ["elsewhereOffersMoveHereAndTakeAsksForTheAudio"]}],
+      "ios": [{"file": "ios/TetherTests/CallSignallingTests.swift", "tests": ["testElsewhereAndMoveHere"]}]
+    },
+    "audio.start": {
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientCoreTest.kt", "tests": ["audioStartConfiguresTheCodecAndStopEndsIt"]}],
+      "ios": [{"file": "ios/TetherTests/CallSignallingTests.swift", "tests": ["testAudioStartAndStop"]}]
+    },
+    "audio.stop": {
+      "core": [{"file": "android/core/src/test/java/app/tether/core/ContractTest.kt", "tests": ["envelopeRoundTrips"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientCoreTest.kt", "tests": ["audioStartConfiguresTheCodecAndStopEndsIt"]}],
+      "ios": [{"file": "ios/TetherTests/CallSignallingTests.swift", "tests": ["testAudioStartAndStop"]}]
+    },
+    "audio.uplink": {
+      "android": [{"file": "android/app/src/test/java/app/tether/link/UplinkNoticeTest.kt", "tests": ["toldOnlyWhenItDiffersFromWhatTheClientAssumes", "readsTheInjectMethodOfTheStartInfo"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientCoreTest.kt", "tests": ["audioUplinkReachesTheCallAudio"]}, {"file": "android/client/src/test/java/app/tether/client/MicrophoneTest.kt", "tests": ["nothingIsSentWhileTheSimPhoneDoesNotTakeTheUplink"]}],
+      "ios": [{"file": "ios/TetherTests/CallSignallingTests.swift", "tests": ["testAudioUplinkOffStopsTheMicrophoneUntilTheNextStart"]}]
+    },
+    "audio.stats": {
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientMessagesTest.kt", "tests": ["phoneToolsAnswersThisClientDoesNotUseAreIgnored"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelReceivedTests.swift", "tests": ["testAudioStatsAndBadBodies", "testAudioStatsInTheLinkLog"]}]
+    },
+    "audio.set": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubToolsTest.kt", "tests": ["theMicSettingChangesAndIsAnsweredWithAStatus"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testAudioSetBodies"]}]
+    },
+    "selftest": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubToolsTest.kt", "tests": ["selftestWithoutTheHelperSaysSo"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientMessagesTest.kt", "tests": ["selftestAsksAgainAndKeepsTheAnswer"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testSelftestRequestAndResult"]}]
+    },
+    "selftest.result": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubToolsTest.kt", "tests": ["selftestWithoutTheHelperSaysSo"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientMessagesTest.kt", "tests": ["selftestAsksAgainAndKeepsTheAnswer"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testSelftestRequestAndResult"]}]
+    },
+    "net.get": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubToolsTest.kt", "tests": ["netGetReadsTheHelpersStateWithShareVpn", "withoutTheHelperTheAnswerSaysWhy"]}]
+    },
+    "net.set": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubToolsTest.kt", "tests": ["netSetFlipsExactlyTheAskedSwitch", "theDataSimMustBeAnActiveSimAndTheNetworkModeAKnownOne", "shareVpnIsTethersOwnSwitchAndShowsOnEveryClient", "airplaneModeArmsTheFailSafeAndBringsTheHotspotBackAfterwards"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientMessagesTest.kt", "tests": ["dataSimNetworkModeAndShareSendTheirFields"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testNetBodiesAndPending"]}]
+    },
+    "net.state": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubToolsTest.kt", "tests": ["netGetReadsTheHelpersStateWithShareVpn", "netSetFlipsExactlyTheAskedSwitch"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelReceivedTests.swift", "tests": ["testNetStateFullFields", "testNetStateErrorKeepsValues"]}]
+    },
+    "lists.set": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubContactsTest.kt", "tests": ["blockingUsesAndroidsListAndEveryClientGetsTheLists", "mutingAConversationAndUnknownLists"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testListsSetBodies"]}]
+    },
+    "lists": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubSyncTest.kt", "tests": ["fullSyncSendsEverythingInOrderAndNamesTheClient"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelReceivedTests.swift", "tests": ["testLists"]}]
+    },
+    "sync.ids": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubSyncTest.kt", "tests": ["syncIdsAreRangesWithTheDeletedRowsLeftOut"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientStateTest.kt", "tests": ["syncIdsDeletesOnlyWhatThePhoneNoLongerHas", "aMalformedRangeNeverDeletes"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelReceivedTests.swift", "tests": ["testSyncIdsDeletesOnlyMissing"]}]
+    },
+    "ussd.send": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubToolsTest.kt", "tests": ["carrierCodesAreCheckedAndATestClientsAreNeverSent"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/UssdTest.kt", "tests": ["theAnswerToThisClientsCodeIsShown"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testUssdSend"]}]
+    },
+    "ussd.result": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubToolsTest.kt", "tests": ["carrierCodesAreCheckedAndATestClientsAreNeverSent"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/UssdTest.kt", "tests": ["theAnswerToThisClientsCodeIsShown", "aRefusalAndALostAnswerAreSaid"]}],
+      "ios": [
+        {"file": "ios/TetherTests/AppModelReceivedTests.swift", "tests": ["testUssdResult"]},
+        {"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testUssdResultError"]}
+      ]
+    },
+    "ussd.reply": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubToolsTest.kt", "tests": ["carrierCodesAreCheckedAndATestClientsAreNeverSent"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/UssdTest.kt", "tests": ["anOpenMenuIsAnsweredAndCancelledOnTheAndroidPhone"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testUssdMenuConversation"]}]
+    },
+    "ussd.cancel": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubToolsTest.kt", "tests": ["carrierCodesAreCheckedAndATestClientsAreNeverSent"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/UssdTest.kt", "tests": ["anOpenMenuIsAnsweredAndCancelledOnTheAndroidPhone"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testUssdMenuConversation"]}]
+    },
+    "phone.find": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubToolsTest.kt", "tests": ["findMyPhoneStopsAndATestClientNeverRingsIt"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testPhoneFindAndRingerBodies"]}]
+    },
+    "phone.finding": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubToolsTest.kt", "tests": ["findMyPhoneStopsAndATestClientNeverRingsIt"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientMessagesTest.kt", "tests": ["phoneToolsAnswersThisClientDoesNotUseAreIgnored"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelReceivedTests.swift", "tests": ["testPhoneFinding", "testPhoneFindingPushAndRingerResultWithoutMode"]}]
+    },
+    "ringer.set": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubToolsTest.kt", "tests": ["ringerModeChangesAndTheStatusFollows"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testPhoneFindAndRingerBodies"]}]
+    },
+    "ringer.result": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubToolsTest.kt", "tests": ["ringerModeChangesAndTheStatusFollows"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientMessagesTest.kt", "tests": ["phoneToolsAnswersThisClientDoesNotUseAreIgnored"]}],
+      "ios": [
+        {"file": "ios/TetherTests/AppModelReceivedTests.swift", "tests": ["testRingerResult"]},
+        {"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testRingerResultError"]}
+      ]
+    },
+    "unpair": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubToolsTest.kt", "tests": ["unpairForgetsTheClientAndEndsItsLinkButNotForATestClient"]}],
+      "client": [{"file": "android/client/src/test/java/app/tether/client/ClientMessagesTest.kt", "tests": ["unpairingForgetsEverythingOfTheOldPhone"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelSendTests.swift", "tests": ["testUnpairForgetsEverything"]}]
+    },
+    "error": {
+      "android": [{"file": "android/app/src/test/java/app/tether/hub/HubToolsTest.kt", "tests": ["anUnknownCoreTypeIsIgnored"]}],
+      "ios": [{"file": "ios/TetherTests/AppModelReceivedTests.swift", "tests": ["testCoreErrorPingAndPongChangeNothing"]}]
+    }
+  },
+  "activities": {
+    "app:app.tether.ui.MainActivity": [
+      {"file": "android/app/src/test/java/app/tether/screens/EveryScreenOpensTest.kt", "tests": ["english", "persian", "turkish"]},
+      {"file": "android/app/src/test/java/app/tether/screens/PhoneMainScreenTest.kt", "tests": ["setupStartsWithPermissionsAndRequestsThem", "homeShowsStatusThisPhoneAndOpensAllSubScreens"]}
+    ],
+    "app:app.tether.ui.PairActivity": [
+      {"file": "android/app/src/test/java/app/tether/screens/EveryScreenOpensTest.kt", "tests": ["english", "persian", "turkish"]},
+      {"file": "android/app/src/test/java/app/tether/screens/PhoneMainScreenTest.kt", "tests": ["pairShowsTheCodeWithItsTimeAndTheOldAppForm", "aPairedClientIsListedAndCanBeUnpaired"]}
+    ],
+    "app:app.tether.ui.SettingsActivity": [
+      {"file": "android/app/src/test/java/app/tether/screens/EveryScreenOpensTest.kt", "tests": ["english", "persian", "turkish"]},
+      {"file": "android/app/src/test/java/app/tether/screens/PhoneMainScreenTest.kt", "tests": ["settingsHasMicCallScreenUpdatesAndLanguage"]}
+    ],
+    "app:app.tether.ui.HelpActivity": [
+      {"file": "android/app/src/test/java/app/tether/screens/EveryScreenOpensTest.kt", "tests": ["english", "persian", "turkish"]},
+      {"file": "android/app/src/test/java/app/tether/screens/PhoneMainScreenTest.kt", "tests": ["helpHasSelfTestHelperAdbLinkLogAndProblemReport"]}
+    ],
+    "app:app.tether.ui.DialerActivity": [
+      {"file": "android/app/src/test/java/app/tether/screens/EveryScreenOpensTest.kt", "tests": ["english", "persian", "turkish"]},
+      {"file": "android/app/src/test/java/app/tether/screens/DialerScreenTest.kt", "tests": ["keysTypeDeleteAndClear", "twoSimsHaveACallButtonEachOnItsOwnSim"]}
+    ],
+    "app:app.tether.ui.CallActivity": [
+      {"file": "android/app/src/test/java/app/tether/screens/EveryScreenOpensTest.kt", "tests": ["english", "persian", "turkish"]},
+      {"file": "android/app/src/test/java/app/tether/screens/PhoneCallScreenTest.kt", "tests": ["aRingingCallOffersDeclineAndAnswerAndTheTapsReachTelecom"]}
+    ],
+    "client:app.tether.client.ui.MainActivity": [
+      {"file": "android/client/src/test/java/app/tether/client/screens/EveryScreenOpensTest.kt", "tests": ["english", "persian", "turkish"]},
+      {"file": "android/client/src/test/java/app/tether/client/screens/MainScreenTest.kt", "tests": ["everyTabShowsItsScreen", "aTapOnAConversationOpensIt"]}
+    ],
+    "client:app.tether.client.ui.DialActivity": [
+      {"file": "android/client/src/test/java/app/tether/client/screens/EveryScreenOpensTest.kt", "tests": ["english", "persian", "turkish"]},
+      {"file": "android/client/src/test/java/app/tether/client/screens/OtherScreensTest.kt", "tests": ["aTelLinkOpensTheKeypadWithTheNumber"]}
+    ],
+    "client:app.tether.client.ui.ThreadActivity": [
+      {"file": "android/client/src/test/java/app/tether/client/screens/EveryScreenOpensTest.kt", "tests": ["english", "persian", "turkish"]},
+      {"file": "android/client/src/test/java/app/tether/client/screens/ThreadScreenTest.kt", "tests": ["showsTheContactAndEveryText", "linksInOwnBubblesUseTheBubblesTextColour"]}
+    ],
+    "client:app.tether.client.ui.ScheduledActivity": [
+      {"file": "android/client/src/test/java/app/tether/client/screens/EveryScreenOpensTest.kt", "tests": ["english", "persian", "turkish"]},
+      {"file": "android/client/src/test/java/app/tether/client/screens/OtherScreensTest.kt", "tests": ["scheduledTextsAreListedAndATapOffersTheChat"]}
+    ],
+    "client:app.tether.client.ui.ChipsActivity": [
+      {"file": "android/client/src/test/java/app/tether/client/screens/EveryScreenOpensTest.kt", "tests": ["english", "persian", "turkish"]},
+      {"file": "android/client/src/test/java/app/tether/client/screens/OtherScreensTest.kt", "tests": ["theChipsScreenListsAllAndNewFolder"]}
+    ],
+    "client:app.tether.client.ui.FolderActivity": [
+      {"file": "android/client/src/test/java/app/tether/client/screens/EveryScreenOpensTest.kt", "tests": ["english", "persian", "turkish"]},
+      {"file": "android/client/src/test/java/app/tether/client/screens/OtherScreensTest.kt", "tests": ["aNewFolderNeedsANameAndIsSaved"]}
+    ],
+    "client:app.tether.client.ui.StarredActivity": [
+      {"file": "android/client/src/test/java/app/tether/client/screens/EveryScreenOpensTest.kt", "tests": ["english", "persian", "turkish"]},
+      {"file": "android/client/src/test/java/app/tether/client/screens/OtherScreensTest.kt", "tests": ["starredTextsAreListedPerChat"]}
+    ],
+    "client:app.tether.client.ui.PairActivity": [
+      {"file": "android/client/src/test/java/app/tether/client/screens/EveryScreenOpensTest.kt", "tests": ["english", "persian", "turkish"]},
+      {"file": "android/client/src/test/java/app/tether/client/screens/OtherScreensTest.kt", "tests": ["aWrongPairingCodeIsRefused", "aPairingCodeTypedInPairs"]}
+    ],
+    "client:app.tether.client.ui.UssdActivity": [
+      {"file": "android/client/src/test/java/app/tether/client/screens/EveryScreenOpensTest.kt", "tests": ["english", "persian", "turkish"]},
+      {"file": "android/client/src/test/java/app/tether/client/screens/OtherScreensTest.kt", "tests": ["theUssdScreenShowsTheCodeAndTheSims"]}
+    ],
+    "client:app.tether.client.ui.CallActivity": [
+      {"file": "android/client/src/test/java/app/tether/client/screens/EveryScreenOpensTest.kt", "tests": ["english", "persian", "turkish"]},
+      {"file": "android/client/src/test/java/app/tether/client/screens/CallScreenTest.kt", "tests": ["aRingingCallOffersAnswerAndDecline", "aGoingCallHasItsControlsAndTheKeypad"]}
+    ]
+  },
+  "features": [
+    {
+      "id": "crypto-handshake-framing",
+      "area": "protocol",
+      "tests": [
+        {"file": "android/core/src/test/java/app/tether/core/JvmSessionTest.kt", "tests": ["JvmSessionTest"]},
+        {"file": "android/core/src/test/java/app/tether/core/ContractTest.kt", "tests": ["ContractTest"]},
+        {"file": "ios/TetherCore/Tests/TetherCoreTests/HandshakeSecurityTests.swift", "tests": ["HandshakeSecurityTests"]},
+        {"file": "ios/TetherCore/Tests/TetherCoreTests/RecordStreamTests.swift", "tests": ["RecordStreamTests"]},
+        {"file": "ios/TetherCore/Tests/TetherCoreTests/ContractTests.swift", "tests": ["ContractTests"]}
+      ]
+    },
+    {
+      "id": "ble-link-security-and-gatt",
+      "area": "link",
+      "tests": [
+        {"file": "android/app/src/test/java/app/tether/LinkSecurityTest.kt", "tests": ["LinkSecurityTest"]},
+        {"file": "android/app/src/test/java/app/tether/link/GattChunkTest.kt", "tests": ["GattChunkTest"]},
+        {"file": "android/app/src/test/java/app/tether/core/LinkPolicyTest.kt", "tests": ["LinkPolicyTest"]},
+        {"file": "ios/TetherCore/Tests/TetherCoreTests/GattStreamTests.swift", "tests": ["GattStreamTests"]},
+        {"file": "ios/TetherCore/Tests/TetherCoreTests/LinkPolicyTests.swift", "tests": ["LinkPolicyTests"]},
+        {"file": "android/client/src/test/java/app/tether/client/LinkRulesTest.kt", "tests": ["LinkRulesTest"]}
+      ]
+    },
+    {
+      "id": "l2cap-damaged-records",
+      "area": "link",
+      "tests": [
+        {"file": "android/core/src/test/java/app/tether/core/LenientSessionTest.kt", "tests": ["LenientSessionTest"]},
+        {"file": "android/app/src/test/java/app/tether/link/LinkDamageTest.kt", "tests": ["LinkDamageTest"]},
+        {"file": "android/app/src/test/java/app/tether/hub/HubLinkDamageTest.kt", "tests": ["HubLinkDamageTest"]},
+        {"file": "ios/TetherCore/Tests/TetherCoreTests/CallGuardTests.swift", "tests": ["testAnAnswerIsSentAgainWhileTheCallStillRings"]},
+        {"file": "android/client/src/test/java/app/tether/client/CallTrackerTest.kt", "tests": ["anAnswerIsSentAgainWhileThePhoneStillReportsRinging"]}
+      ]
+    },
+    {
+      "id": "extensions-registry",
+      "area": "protocol",
+      "tests": [
+        {"file": "android/app/src/test/java/app/tether/link/ExtensionHookTest.kt", "tests": ["ExtensionHookTest"]},
+        {"file": "android/client/src/test/java/app/tether/client/ExtensionsTest.kt", "tests": ["ExtensionsTest"]},
+        {"file": "ios/TetherCore/Tests/TetherCoreTests/ExtensionRegistryTests.swift", "tests": ["ExtensionRegistryTests"]},
+        {"file": "ios/TetherTests/ExtensionRouterTests.swift", "tests": ["testEchoRequestFromThePhoneIsAnswered", "testStatusCapsDecideTheAgreement"]}
+      ]
+    },
+    {
+      "id": "call-audio-codecs-and-playout",
+      "area": "audio",
+      "tests": [
+        {"file": "android/core/src/test/java/app/tether/core/JvmSessionTest.kt", "tests": ["JvmSessionTest"]},
+        {"file": "android/app/src/test/java/app/tether/audio/UplinkBufferTest.kt", "tests": ["UplinkBufferTest"]},
+        {"file": "ios/TetherCore/Tests/TetherCoreTests/LibOpusTests.swift", "tests": ["LibOpusTests"]},
+        {"file": "ios/TetherCore/Tests/TetherCoreTests/PlayoutTests.swift", "tests": ["PlayoutTests"]},
+        {"file": "ios/TetherCore/Tests/TetherCoreTests/PlayoutTraceTests.swift", "tests": ["PlayoutTraceTests"]},
+        {"file": "android/client/src/test/java/app/tether/client/PlayoutTest.kt", "tests": ["PlayoutTest"]},
+        {"file": "android/client/src/test/java/app/tether/client/MicForegroundTest.kt", "tests": ["MicForegroundTest"]}
+      ]
+    },
+    {
+      "id": "call-audio-helper-and-silence",
+      "area": "helper",
+      "tests": [
+        {"file": "android/app/src/test/java/app/tether/audio/SilenceTest.kt", "tests": ["SilenceTest"]},
+        {"file": "android/app/src/test/java/app/tether/audio/LocalMutesTest.kt", "tests": ["LocalMutesTest"]},
+        {"file": "android/app/src/test/java/app/tether/audio/MicPathTest.kt", "tests": ["MicPathTest"]},
+        {"file": "android/app/src/test/java/app/tether/audio/RedirectGuardTest.kt", "tests": ["RedirectGuardTest"]},
+        {"file": "android/app/src/test/java/app/tether/audio/UplinkRoutesTest.kt", "tests": ["UplinkRoutesTest"]},
+        {"file": "android/app/src/test/java/app/tether/screens/UplinkSettingsTest.kt", "tests": ["UplinkSettingsTest"]},
+        {"file": "android/app/src/test/java/app/tether/audio/CallPathTest.kt", "tests": ["telephonyTrackCanMoveFromSpeakerToCallBeforeRoutingSettles", "aReportedTelephonyMisrouteDoesNotBecomeAnUnknownRoute"]},
+        {"file": "android/helper/src/test/java/app/tether/helper/CallForwardTest.kt", "tests": ["theSelfTestReportsWhenNeitherSamsungSwitchAnswers"]},
+        {"file": "android/helper/src/test/java/app/tether/helper/VendorKeysTest.kt", "tests": ["VendorKeysTest"]},
+        {"file": "android/helper/src/test/java/app/tether/helper/HelperFramesTest.kt", "tests": ["HelperFramesTest"]},
+        {"file": "android/helper/src/test/java/app/tether/helper/HelperAuthTest.kt", "tests": ["HelperAuthTest"]},
+        {"file": "android/helper/src/test/java/app/tether/helper/SignalTest.kt", "tests": ["SignalTest"]},
+        {"file": "android/helper/src/test/java/app/tether/helper/NetCommandsTest.kt", "tests": ["NetCommandsTest"]}
+      ]
+    },
+    {
+      "id": "call-screening-and-telecom",
+      "area": "calls",
+      "tests": [
+        {"file": "android/app/src/test/java/app/tether/telecom/CallTableTest.kt", "tests": ["CallTableTest"]},
+        {"file": "android/app/src/test/java/app/tether/telecom/CallNoticeTest.kt", "tests": ["CallNoticeTest"]},
+        {"file": "android/app/src/test/java/app/tether/telecom/CallScreenTest.kt", "tests": ["CallScreenTest"]},
+        {"file": "android/app/src/test/java/app/tether/telecom/CallToneTest.kt", "tests": ["CallToneTest"]},
+        {"file": "android/app/src/test/java/app/tether/telecom/MissedCallsTest.kt", "tests": ["MissedCallsTest"]},
+        {"file": "android/app/src/test/java/app/tether/screens/MissedCallNoticeTest.kt", "tests": ["oneMissedCallShowsTheCallerAndCallBack"]},
+        {"file": "ios/TetherTests/CallControllerTests.swift", "tests": ["testRebuildCallKitReplacesProviderAndIgnoresStaleCallbacks"]}
+      ]
+    },
+    {
+      "id": "data-repos-and-lists",
+      "area": "data",
+      "tests": [
+        {"file": "android/app/src/test/java/app/tether/data/SmsRepoTest.kt", "tests": ["sinceReturnsNewestCappedChronologicallyAndIncrementalAscending", "deleteByIdsAndByThreadAndRefusedWrites"]},
+        {"file": "android/app/src/test/java/app/tether/data/ContactsRepoTest.kt", "tests": ["allGroupsDuplicateNumbersByNumberKeyAndFormatsLabels", "addAndUpdateAndDryRunAndReadOnlyGuards"]},
+        {"file": "android/app/src/test/java/app/tether/data/DeviceRepoTest.kt", "tests": ["callLogSinceDeleteAndInsertTest", "simRepoListsSimsResolvesSubMapsNetLabelsAndBuildsStatus"]},
+        {"file": "android/app/src/test/java/app/tether/data/ListsRepoTest.kt", "tests": ["blockAndUnblockAcrossSystemAndTetherListsAndPersist", "mutedThreadsPersistAndSerializeToJson"]},
+        {"file": "android/app/src/test/java/app/tether/data/ScheduledSmsTest.kt", "tests": ["ScheduledSmsTest"]},
+        {"file": "android/app/src/test/java/app/tether/data/SmsPartsTest.kt", "tests": ["SmsPartsTest"]}
+      ]
+    },
+    {
+      "id": "share-proxy-and-network",
+      "area": "network",
+      "tests": [
+        {"file": "android/app/src/test/java/app/tether/link/ProxyRequestsTest.kt", "tests": ["ProxyRequestsTest"]},
+        {"file": "android/helper/src/test/java/app/tether/helper/NetTetherParseTest.kt", "tests": ["NetTetherParseTest"]},
+        {"file": "android/helper/src/test/java/app/tether/helper/DataStateTest.kt", "tests": ["DataStateTest"]}
+      ]
+    },
+    {
+      "id": "otp-rich-text-search-and-format",
+      "area": "text",
+      "tests": [
+        {"file": "ios/TetherCore/Tests/TetherCoreTests/UtilTests.swift", "tests": ["UtilTests"]},
+        {"file": "ios/TetherCore/Tests/TetherCoreTests/OTPRealWorldTests.swift", "tests": ["OTPRealWorldTests"]},
+        {"file": "ios/TetherCore/Tests/TetherCoreTests/MessageTextTests.swift", "tests": ["MessageTextTests"]},
+        {"file": "ios/TetherCore/Tests/TetherCoreTests/SearchTests.swift", "tests": ["SearchTests"]},
+        {"file": "ios/TetherCore/Tests/TetherCoreTests/PhoneFormatTests.swift", "tests": ["PhoneFormatTests"]},
+        {"file": "android/client/src/test/java/app/tether/client/PortedRulesTest.kt", "tests": ["PortedRulesTest"]},
+        {"file": "android/client/src/test/java/app/tether/client/NumberShapeTest.kt", "tests": ["NumberShapeTest"]},
+        {"file": "android/client/src/test/java/app/tether/client/VerificationCodeTest.kt", "tests": ["VerificationCodeTest"]},
+        {"file": "android/client/src/test/java/app/tether/client/screens/SmsNotificationTest.kt", "tests": ["SmsNotificationTest"]},
+        {"file": "android/client/src/test/java/app/tether/client/screens/ThreadScreenTest.kt", "tests": ["onlyAnIncomingCodeOffersOneTapCopy"]},
+        {"file": "ios/TetherTests/RichTextTests.swift", "tests": ["RichTextTests"]},
+        {"file": "ios/TetherTests/ReactionsTests.swift", "tests": ["ReactionsTests"]},
+        {"file": "ios/TetherUITests/MessagesUITests.swift", "tests": ["MessagesUITests"]},
+        {"file": "ios/TetherUITests/EntryUITests.swift", "tests": ["EntryUITests"]}
+      ]
+    },
+    {
+      "id": "problem-report-and-snapshots",
+      "area": "diagnostics",
+      "tests": [
+        {"file": "ios/TetherCore/Tests/TetherCoreTests/ProblemReportTests.swift", "tests": ["ProblemReportTests"]},
+        {"file": "ios/TetherTests/ProblemReportBuilderTests.swift", "tests": ["ProblemReportBuilderTests"]},
+        {"file": "ios/TetherTests/SnapshotStoreTests.swift", "tests": ["SnapshotStoreTests"]},
+        {"file": "ios/TetherUITests/LinkUITests.swift", "tests": ["testProblemReportIsBuiltAndScrubbed", "testLinkLog"]},
+        {"file": "android/client/src/test/java/app/tether/client/ProblemReportTest.kt", "tests": ["ProblemReportTest"]},
+        {"file": "android/core/src/test/java/app/tether/core/ReportTest.kt", "tests": ["ReportTest"]}
+      ]
+    },
+    {
+      "id": "first-call-guide",
+      "area": "diagnostics",
+      "tests": [
+        {"file": "ios/TetherUITests/LinkUITests.swift", "tests": ["testFirstCallRecordsOnlyTheChecksYouConfirm", "testFirstCallExplainsMissingWiFiInPersian"]},
+        {"file": "ios/TetherTests/SnapshotStoreTests.swift", "tests": ["testFullSnapshotSaveAndLoad"]},
+        {"file": "android/client/src/test/java/app/tether/client/screens/MainScreenTest.kt", "tests": ["firstCallKeepsOnlyConfirmedChecksForThisPairing"]}
+      ]
+    },
+    {
+      "id": "sim-for-calls",
+      "area": "calls",
+      "tests": [
+        {"file": "ios/TetherTests/CallSimTests.swift", "tests": ["CallSimTests"]},
+        {"file": "ios/TetherUITests/ContactsUITests.swift", "tests": ["testAskEveryTimeAsksForTheSimFirst"]},
+        {"file": "ios/TetherUITests/EntryUITests.swift", "tests": ["testTelLinkWithAskEveryTimeAsksForTheSim"]},
+        {"file": "ios/TetherUITests/LinkUITests.swift", "tests": ["testSimForCallsSetting"]},
+        {"file": "android/client/src/test/java/app/tether/client/CallSimTest.kt", "tests": ["CallSimTest"]},
+        {"file": "android/client/src/test/java/app/tether/client/screens/MainScreenTest.kt", "tests": ["simForCallsIsChosenAndAskEveryTimeAsksBeforeACall"]}
+      ]
+    },
+    {
+      "id": "sim-for-texts",
+      "area": "messages",
+      "tests": [
+        {"file": "ios/TetherTests/TextSimTests.swift", "tests": ["TextSimTests", "TextSimModelTests"]},
+        {"file": "ios/TetherUITests/LinkUITests.swift", "tests": ["testSimForTextsSetting"]},
+        {"file": "ios/TetherUITests/MessagesUITests.swift", "tests": ["testAConversationStartsOnTheSimTheLastTextCameIn", "testNewMessageStartsOnTheSimForTextsOrTheConversationsSim"]},
+        {"file": "android/client/src/test/java/app/tether/client/TextSimTest.kt", "tests": ["TextSimTest"]},
+        {"file": "android/client/src/test/java/app/tether/client/screens/MainScreenTest.kt", "tests": ["simForTextsIsChosenFromTheSims"]},
+        {"file": "android/client/src/test/java/app/tether/client/screens/ThreadScreenTest.kt", "tests": ["aTextOnTheOtherSimMovesTheSimButton"]}
+      ]
+    },
+    {
+      "id": "ringback-on-alerting",
+      "area": "calls",
+      "tests": [
+        {"file": "ios/TetherCore/Tests/TetherCoreTests/RingbackGateTests.swift", "tests": ["RingbackGateTests"]},
+        {"file": "ios/TetherCore/Tests/TetherCoreTests/ContractTests.swift", "tests": ["testCallStateOptionalFields"]},
+        {"file": "ios/TetherTests/CallSignallingTests.swift", "tests": ["testRingbackFollowsAlerting", "testRingbackFallbackWithoutAlerting"]},
+        {"file": "android/client/src/test/java/app/tether/client/RingbackGateTest.kt", "tests": ["RingbackGateTest"]},
+        {"file": "android/client/src/test/java/app/tether/client/CallTrackerTest.kt", "tests": ["ringbackFollowsAlertingAndNeverComesBackForTheSameCall", "ringbackFallsBackWithoutAlerting"]},
+        {"file": "android/core/src/test/java/app/tether/core/ContractTest.kt", "tests": ["alertingOnlyOnAnOutgoingCallBeforeItConnects"]},
+        {"file": "android/app/src/test/java/app/tether/telecom/CallProgressTest.kt", "tests": ["CallProgressTest"]},
+        {"file": "android/helper/src/test/java/app/tether/helper/PreciseCallsTest.kt", "tests": ["PreciseCallsTest"]}
+      ]
+    },
+    {
+      "id": "updates-and-translations",
+      "area": "app",
+      "tests": [
+        {"file": "android/app/src/test/java/app/tether/update/ReleaseTest.kt", "tests": ["ReleaseTest"]},
+        {"file": "android/client/src/test/java/app/tether/client/update/ReleaseTest.kt", "tests": ["ReleaseTest"]},
+        {"file": "android/app/src/test/java/app/tether/ui/TranslationsTest.kt", "tests": ["TranslationsTest"]},
+        {"file": "android/client/src/test/java/app/tether/client/TranslationsTest.kt", "tests": ["TranslationsTest"]},
+        {"file": "ios/TetherUITests/PersianUITests.swift", "tests": ["PersianUITests"]}
+      ]
+    },
+    {
+      "id": "iphone-ui-screens",
+      "area": "ui",
+      "tests": [
+        {"file": "ios/TetherUITests/CallScreenUITests.swift", "tests": ["CallScreenUITests"]},
+        {"file": "ios/TetherUITests/ContactsUITests.swift", "tests": ["ContactsUITests"]},
+        {"file": "ios/TetherUITests/EntryUITests.swift", "tests": ["EntryUITests"]},
+        {"file": "ios/TetherUITests/LinkUITests.swift", "tests": ["LinkUITests"]},
+        {"file": "ios/TetherUITests/MessagesUITests.swift", "tests": ["MessagesUITests"]},
+        {"file": "ios/TetherUITests/PersianUITests.swift", "tests": ["PersianUITests"]},
+        {"file": "ios/TetherUITests/PhoneUITests.swift", "tests": ["PhoneUITests"]}
+      ]
+    },
+    {
+      "id": "test-guards-and-adb",
+      "area": "safety",
+      "tests": [
+        {"file": "android/app/src/test/java/app/tether/link/TestGuardsTest.kt", "tests": ["TestGuardsTest"]},
+        {"file": "android/app/src/test/java/app/tether/adb/AdbPairingTest.kt", "tests": ["AdbPairingTest"]},
+        {"file": "android/app/src/test/java/app/tether/adb/HelperLifeTest.kt", "tests": ["HelperLifeTest"]}
+      ]
+    }
+  ]
+}
