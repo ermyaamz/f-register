@@ -13,7 +13,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Newest Xcode
         run: |
@@ -41,12 +41,12 @@ jobs:
           (cd work && zip -qry ../FRegister.ipa Payload)
           ls -la FRegister.ipa
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: FRegister-ipa
           path: FRegister.ipa
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: build-log
