@@ -379,6 +379,8 @@ class HelperBridge(private val ctx: Context) {
         var last = "helper did not connect"
         token = newToken()   // a fresh token for every launch
         port = newPort()
+        // F register: finding the Wireless debugging port can take longer than one launch attempt (mDNS fallback scan).
+        runCatching { pool.submit<Boolean> { Adb.get(ctx).ensureConnected() }.get(90, TimeUnit.SECONDS) }
         for (attempt in 1..3) {
             val f = pool.submit<String> { Adb.get(ctx).shell(launchCommand()) }
             try {

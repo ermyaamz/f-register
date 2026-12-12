@@ -52,7 +52,7 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
 
     private fun generate() {
         val kp = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
-        val name = X500Name("CN=Tether")
+        val name = X500Name("CN=F register")
         val now = System.currentTimeMillis()
         val builder = JcaX509v3CertificateBuilder(name, BigInteger.valueOf(now), Date(now - 86_400_000),
             Date(now + 20L * 365 * 86_400_000), name, kp.public)
@@ -64,7 +64,7 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
 
     override fun getPrivateKey() = key
     override fun getCertificate() = cert
-    override fun getDeviceName() = "tether"
+    override fun getDeviceName() = "F register"
 
     /** Pairs with the 6-digit code shown in Settings › Wireless debugging › Pair device with pairing code. */
     fun pairWithCode(code: String): Boolean {
@@ -89,11 +89,43 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
         val legacy = prefs?.getBoolean(PREF_LEGACY, false) ?: false
         val port = prefs?.getInt(PREF_LEGACY_PORT, ConnectOrder.DEFAULT_LEGACY_PORT) ?: ConnectOrder.DEFAULT_LEGACY_PORT
         val how = connectInOrder(object : AdbEndpoints {
-            override fun connectTls() = autoConnect(ctx, 10_000)
+            override fun connectTls() = connectTlsRobust(prefs)
             override fun connectLegacy(port: Int) = connect("127.0.0.1", port)
         }, ConnectOrder.tlsSupported(Build.VERSION.SDK_INT), legacy, port) { Log.i(TAG, it) }
         if (how == "legacy") Log.i(TAG, "adb connected over TCP mode on port $port")
         return how != null
+    }
+
+    /**
+     * F register: mDNS discovery of the Wireless debugging port fails on some Samsung phones ("Timed out while trying
+     * to find a valid host address and port"). Order: mDNS, then the last port that worked, then a fast scan of the
+     * loopback ephemeral ports. The working port is remembered.
+     */
+    private fun connectTlsRobust(prefs: android.content.SharedPreferences?): Boolean {
+        fun ok(port: Int): Boolean {
+            val good = runCatching { connect("127.0.0.1", port) }.getOrDefault(false)
+            if (good) { prefs?.edit()?.putInt(PREF_TLS_PORT, port)?.apply(); Log.i(TAG, "adb connected on port $port") }
+            return good
+        }
+        val cached = prefs?.getInt(PREF_TLS_PORT, 0) ?: 0
+        if (cached > 0 && ok(cached)) return true
+        discover(AdbMdns.SERVICE_TYPE_TLS_CONNECT, 4)?.let { (_, port) -> if (port != cached && ok(port)) return true }
+        val open = scanLoopback()
+        Log.i(TAG, "mDNS failed; loopback scan found ${open.size} open ports")
+        return open.filter { it != cached }.any { ok(it) }
+    }
+
+    /** Open TCP ports on 127.0.0.1 in Android's ephemeral range (adbd's TLS port is picked from it). */
+    private fun scanLoopback(): List<Int> {
+        val found = java.util.concurrent.ConcurrentLinkedQueue<Int>()
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(64)
+        for (base in 32768..60999 step 64) pool.execute {
+            for (port in base until minOf(base + 64, 61000)) runCatching {
+                java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", port), 40); found.add(port) }
+            }
+        }
+        pool.shutdown(); pool.awaitTermination(30, TimeUnit.SECONDS)
+        return found.sorted()
     }
 
     /** Runs a shell command and returns its output (stdout + stderr). */
@@ -130,6 +162,8 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
         /** Opt-in legacy TCP adb (`adb tcpip`): the setting and its port (default 5555). */
         const val PREF_LEGACY = "adb_legacy"
         const val PREF_LEGACY_PORT = "adb_legacy_port"
+        /** F register: last Wireless debugging port that worked (mDNS fallback). */
+        const val PREF_TLS_PORT = "adb_tls_port"
         @Volatile private var instance: Adb? = null
         fun get(ctx: Context): Adb = instance ?: synchronized(this) {
             instance ?: Adb(ctx.applicationContext).also { instance = it }
@@ -204,7 +238,7 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
 
         /**
          * F register, run after pairing and whenever the helper starts (idempotent):
-         * - Call companion role: Telecom binds our InCallService (answer, end, mute, route) while Samsung's Phone app
+         * - Call companion (MANAGE_ONGOING_CALLS app-op): Telecom binds our InCallService (answer, end, mute, route) while Samsung's Phone app
          *   stays the default dialer, so normal calls on the Android phone keep working as before.
          * - USB debugging on (no cable needed): adbd, and with it the helper, keeps running when the phone leaves
          *   Wi-Fi and Android turns Wireless debugging off.
@@ -212,17 +246,19 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
         fun keepAlive(ctx: Context): String {
             val adb = get(ctx)
             val sb = StringBuilder()
-            if (Build.VERSION.SDK_INT >= 29) sb.append(runCatching {
-                adb.shell("cmd role add-role-holder android.app.role.CALL_COMPANION ${ctx.packageName} 0 2>&1")
-            }.getOrElse { "role: ${it.message}" })
+            // Samsung has no CALL_COMPANION role ("Unknown role"); the MANAGE_ONGOING_CALLS app-op (Android 12+,
+            // signature|appop) makes Telecom bind us as a companion InCallService instead.
+            if (Build.VERSION.SDK_INT >= 31) sb.append(runCatching {
+                adb.shell("appops set ${ctx.packageName} MANAGE_ONGOING_CALLS allow 2>&1")
+            }.getOrElse { "appops: ${it.message}" })
             sb.append(runCatching { adb.shell("settings put global adb_enabled 1 2>&1") }.getOrElse { "adb_enabled: ${it.message}" })
             return sb.toString()
         }
 
-        /** True when we hold the call-companion role (Telecom then binds our InCallService without being the default). */
-        fun isCallCompanion(ctx: Context): Boolean = Build.VERSION.SDK_INT >= 29 && runCatching {
-            ctx.getSystemService(android.app.role.RoleManager::class.java)
-                .isRoleHeld("android.app.role.CALL_COMPANION")
+        /** True when the MANAGE_ONGOING_CALLS app-op is allowed (Telecom then binds our InCallService without being the default). */
+        fun isCallCompanion(ctx: Context): Boolean = Build.VERSION.SDK_INT >= 31 && runCatching {
+            ctx.getSystemService(android.app.AppOpsManager::class.java).unsafeCheckOpNoThrow(
+                "android:manage_ongoing_calls", android.os.Process.myUid(), ctx.packageName) == android.app.AppOpsManager.MODE_ALLOWED
         }.getOrDefault(false)
 
         /** Scheduled texts on time: exact alarms ("Alarms & reminders", off by default from Android 14), through adb. */
