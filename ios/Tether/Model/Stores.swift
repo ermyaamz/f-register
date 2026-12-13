@@ -83,6 +83,8 @@ struct Snapshot: Codable {
     var recentsSeenUpTo: Int64?
     /// Numbers the owner typed for SIMs whose number Android does not report (subscription id → number).
     var simNumbers: [Int: String]?
+    /// SIMs switched off from Link › My SIMs (Android stops listing them while they are off).
+    var offSims: [SimInfo]?
 }
 
 struct OutboxItem: Codable { var to: String; var body: String; var sub: Int?; var placeholder: Int64 }

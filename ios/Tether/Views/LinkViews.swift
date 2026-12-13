@@ -66,7 +66,7 @@ struct LinkView: View {
                             }
                         }
                     }
-                    MySimsSection(sims: s.sims)
+                    MySimsSection(sims: s.sims + model.offSims)
                     CallSimSection(sims: s.sims)
                     TextSimSection(sims: s.sims)
                     Section {
@@ -674,17 +674,41 @@ struct MySimsSection: View {
                 ForEach(sims) { sim in row(sim) }
             } header: {
                 Text("My SIMs")
+            } footer: {
+                if let e = model.simPowerErr { Text(verbatim: e).foregroundStyle(.red) }
+            }
+            .confirmationDialog("Turn off this SIM?", isPresented: Binding(get: { confirmOff != nil }, set: { if !$0 { confirmOff = nil } }),
+                                titleVisibility: .visible, presenting: confirmOff) { sim in
+                Button("Turn Off \(model.simLine(sim))", role: .destructive) { model.setSimPower(sim, on: false) }
+            } message: { _ in
+                Text("Until you turn it back on, callers hear the phone is switched off and no texts arrive on this number. If it carries mobile data, data stops too.")
             }
         }
     }
 
+    @State private var confirmOff: SimInfo?
+
     private func row(_ sim: SimInfo) -> some View {
         let c = model.carrier(sim)
+        let off = model.offSims.contains { $0.sub == sim.sub }
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                SimMark(color: c.color, size: 18)
-                Text(verbatim: model.simTitle(sim)).font(.headline)
+                SimMark(color: off ? .gray : c.color, size: 18)
+                Text(verbatim: model.simTitle(sim)).font(.headline).foregroundStyle(off ? .secondary : .primary)
                 Spacer()
+                if model.simPowerPending == sim.sub {
+                    ProgressView()
+                } else {
+                    Button(off ? "Turn On" : "Turn Off") {
+                        if off { model.setSimPower(sim, on: true) } else { confirmOff = sim }
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(off ? .green : .red)
+                    .disabled(model.simPowerPending != nil || !model.linkState.isConnected)
+                }
+            }
+            if off {
+                Text("Off: calls hear the phone is switched off, no texts arrive.").font(.caption).foregroundStyle(.secondary)
             }
             if let n = sim.number?.trimmingCharacters(in: .whitespaces), !n.isEmpty {
                 Text(verbatim: model.formatted(n)).font(.title3.monospacedDigit()).textSelection(.enabled)

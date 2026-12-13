@@ -340,6 +340,38 @@ final class AppModel {
         if let n = sim.number?.trimmingCharacters(in: .whitespaces), !n.isEmpty { return n }
         return data.simNumbers?[sim.sub]
     }
+    /// SIMs switched off from here and not back on yet (one Android lists again counts as on).
+    var offSims: [SimInfo] {
+        let on = Set(status?.sims.map(\.sub) ?? [])
+        return (data.offSims ?? []).filter { !on.contains($0.sub) }
+    }
+    /// The SIM (subscription) switching off or on right now, and the last refusal.
+    var simPowerPending: Int?
+    var simPowerErr: String?
+    @PerceptionIgnored private var simPowerWant: (sim: SimInfo, on: Bool)?
+
+    /// Owner, 2026-12-13: really switches a SIM off or on (callers hear "the phone is off", no SMS) through the helper.
+    func setSimPower(_ sim: SimInfo, on: Bool) {
+        guard linkState.isConnected, simPowerPending == nil else { return }
+        simPowerPending = sim.sub; simPowerErr = nil; simPowerWant = (sim, on)
+        send(MsgType.netSet, NetSet(what: "simPower", on: on, sub: sim.sub, slot: sim.slot), expectReply: true)
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(55))
+            guard let self, self.simPowerPending == sim.sub else { return }
+            self.simPowerPending = nil; self.simPowerWant = nil
+            self.simPowerErr = String(localized: "The Android phone did not answer.")
+        }
+    }
+
+    private func finishSimPower(err: String?) {
+        guard let w = simPowerWant else { return }
+        simPowerPending = nil; simPowerWant = nil
+        if let err { simPowerErr = err; return }
+        var list = (data.offSims ?? []).filter { $0.sub != w.sim.sub }
+        if !w.on { list.append(w.sim) }
+        data.offSims = list.isEmpty ? nil : list; persist()
+    }
+
     func setOwnNumber(_ sub: Int, _ n: String) {
         let t = n.trimmingCharacters(in: .whitespaces)
         var m = data.simNumbers ?? [:]
@@ -1095,6 +1127,7 @@ final class AppModel {
                     }
                 }
                 // (A state pushed because the other client flipped a switch must not clear our own pending one.)
+                if h.re != nil, simPowerWant != nil { finishSimPower(err: st.err) }
                 if h.re != nil { netPending = nil; netUndo = nil }
             case MsgType.ussdResult:
                 receivedUssd(try Control.body(UssdResult.self, from: payload))

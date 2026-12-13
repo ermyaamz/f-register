@@ -208,6 +208,7 @@ object Net {
                          switch: (String, Boolean) -> String? = { what, on -> set(what, on) }): String? = when {
         req.optString("what") == "dataSub" -> dataSub(req.optInt("sub", -1))
         req.optString("what") == "rat" -> rat(req.optInt("slot", -1), req.optString("mode"))
+        req.optString("what") == "simPower" -> SimPower.set(req.optInt("sub", -1), req.optInt("slot", -1), req.optBoolean("on"))
         req.has("what") -> switch(req.optString("what"), req.optBoolean("on"))
         else -> null
     }

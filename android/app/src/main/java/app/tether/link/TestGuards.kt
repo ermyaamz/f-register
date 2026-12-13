@@ -55,7 +55,7 @@ object TestGuards {
      */
     fun noL2capActive(setAt: Long, now: Long) = setAt > 0 && now >= setAt && onlyActive(setAt, now)
 
-    private val netSwitches = setOf("data", "hotspot", "bt", "dataSub", "share", "airplane", "rat")
+    private val netSwitches = setOf("data", "hotspot", "bt", "dataSub", "share", "airplane", "rat", "simPower")
 
     /** The switch a net.set flips; null for net.get, an unknown switch, or a test client (it only reads). */
     fun netSwitch(t: String, dry: Boolean, what: String?): String? =

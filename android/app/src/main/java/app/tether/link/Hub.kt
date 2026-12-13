@@ -433,6 +433,9 @@ class Hub(private val app: TetherApp) : ConnectionListener {
                     what == "rat" && (m.b.optInt("slot", -1) !in 0..1 || m.b.optString("mode") !in setOf("2G", "3G", "4G", "5G")) ->
                         JSONObject().put("err", "unknown network mode")
                     what == "airplane" -> airplane(on)
+                    // Link › My SIMs: a SIM really off or on (SimPower in the helper).
+                    what == "simPower" -> if (m.b.optInt("slot", -1) !in 0..1 || m.b.optInt("sub", -1) < 0) JSONObject().put("err", "unknown SIM")
+                        else helper.net("simPower", on, m.b.optInt("sub"), JSONObject().put("slot", m.b.optInt("slot")))
                     else -> helper.net(what?.takeIf { it != "share" }, on, sub,
                         if (what == "rat") JSONObject().put("slot", m.b.optInt("slot")).put("mode", m.b.optString("mode")) else null)
                 }

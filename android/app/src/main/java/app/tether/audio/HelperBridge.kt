@@ -265,7 +265,8 @@ class HelperBridge(private val ctx: Context) {
             pending = "net" to f
             val req = (extra ?: JSONObject()).apply { if (what != null) put("what", what).put("on", on); sub?.let { put("sub", it) } }
             if (!send(NET, req.toString().toByteArray())) { pending = null; return null }
-            return try { f.get(25, TimeUnit.SECONDS) } catch (e: Exception) { pending = null; null }
+            // A SIM switching off or on can take ~25 s (SimPower in the helper).
+            return try { f.get(if (what == "simPower") 45 else 25, TimeUnit.SECONDS) } catch (e: Exception) { pending = null; null }
         }
     }
 
