@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 final class Router {
     static let shared = Router()
     var tab: Tab = .messages {
+        willSet { if newValue != tab && !goingBack { TabSnapshots.take(for: tab) } }
         didSet {
             guard tab != oldValue else { return }
             if goingBack { goingBack = false; return }
@@ -48,6 +49,9 @@ final class Router {
     @PerceptionIgnored private var history: [Tab] = []
     @PerceptionIgnored private var goingBack = false
     var canGoBack: Bool { !history.isEmpty }
+    var previousTab: Tab? { history.last }
+    /// The tab whose list is in selection mode (its own bottom toolbar replaces the tab bar).
+    var selectingIn: Tab?
 
     func back() {
         guard let t = history.popLast() else { return }
@@ -171,7 +175,7 @@ struct TetherApp: App {
                     m.requestSync()
                     Microphone.askIfNeeded(paired: m.isPaired, foreground: true)
                     // Coming back to the app during a call opens the call screen, like the Phone app.
-                    if let c = m.callScreen, c.state != "ended", c.state != "ringing" {
+                    if let c = m.callScreen, !c.incoming, c.state != "ended", c.state != "ringing" {
                         m.callScreenDismissed = false
                         m.showCallScreen = true
                     }

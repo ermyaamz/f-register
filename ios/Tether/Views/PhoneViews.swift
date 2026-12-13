@@ -34,8 +34,9 @@ struct RecentsView: View {
 
     private func toggle(_ e: CallEntry) {
         UISelectionFeedbackGenerator().selectionChanged()
-        // No spring and no slide: the row grew with a bounce and its buttons dropped in from above (owner, 2026-12-13).
-        withAnimation(.easeOut(duration: 0.18)) { expanded = expanded == e.id ? nil : e.id }
+        // No animation at all: the row jumped up and down like a bug (owner, 2026-12-13).
+        var t = Transaction(); t.disablesAnimations = true
+        withTransaction(t) { expanded = expanded == e.id ? nil : e.id }
     }
 
     var body: some View { WithPerceptionTracking { bodyContent } }
@@ -106,11 +107,10 @@ struct RecentsView: View {
                     row(e)
                         .tag(e.id)
                         .accessibilityIdentifier("recent.\(e.id)")
-                        // Link Dots: swipe left or right calls (by Link › SIM for calls).
+                        // Owner, 2026-12-13: swipe left opens Messages, swipe right calls (by Link › SIM for calls).
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button { callBack(e) } label: { Label("Call", systemImage: "phone.fill") }.tint(.green)
+                            Button { message(e.num) } label: { Label("Message", systemImage: "message.fill") }.tint(.blue)
                         }
-                        // Owner, 2026-12-12: swiping either way calls. Delete and Message stay in the long-press menu.
                         .swipeActions(edge: .leading, allowsFullSwipe: true) {
                             Button { callBack(e) } label: { Label("Call", systemImage: "phone.fill") }.tint(.green)
                         }
@@ -154,7 +154,9 @@ struct RecentsView: View {
                     withAnimation { editMode = .inactive }
                 }
             }
-            .toolbar(selecting ? .hidden : .automatic, for: .tabBar)
+            .toolbar(.hidden, for: .tabBar)
+            .onChangeCompat(of: selecting) { on in Router.shared.selectingIn = on ? .recents : nil }
+            .onChangeCompat(of: Router.shared.tab) { t in if t != .recents && !selecting { SwipeReset.run($editMode) } }
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     if selecting {
@@ -682,7 +684,7 @@ struct DeleteKey: View {
                     pressed = true
                     hold += 1
                     deleteOne()
-                    repeatDelete(hold, after: 0.3, step: 0)
+                    repeatDelete(hold, after: 0.12, step: 0)   // owner: the wait before repeating was too long
                 }
                 .onEnded { _ in pressed = false; hold += 1 })
             .accessibilityElement()
@@ -704,7 +706,7 @@ struct DeleteKey: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             guard id == hold, pressed, !number.isEmpty else { return }
             deleteOne()
-            repeatDelete(id, after: step < 3 ? 0.07 : 0.035, step: step + 1)   // owner: holding was too slow
+            repeatDelete(id, after: step < 2 ? 0.06 : 0.035, step: step + 1)   // owner: holding was too slow
         }
     }
 }

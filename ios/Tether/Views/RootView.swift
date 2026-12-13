@@ -32,40 +32,17 @@ struct RootView: View {
             ReturnToCallBanner()
             RemoteCallBanner()
             if model.isPaired || router.tab != .link { StatusStrip() }
-            if #available(iOS 18, *) {
-                // Like Phone on iOS 26: Calls, Contacts, Keypad, Messages, Link and a separate Search button (Link is a
-                // tab again so its settings are easy to find, owner 2026-12-13).
-                TabView(selection: $router.tab) {
-                    Tab("Calls", systemImage: "clock.fill", value: Router.Tab.recents) { RecentsView() }
-                        .badge(model.missedCount)
-                    Tab("Contacts", systemImage: "person.crop.circle.fill", value: Router.Tab.contacts) { ContactsView() }
-                    Tab("Keypad", systemImage: "circle.grid.3x3.fill", value: Router.Tab.keypad) { KeypadView() }
-                    Tab("Messages", systemImage: "message.fill", value: Router.Tab.messages) { MessagesView() }
-                        .badge(model.unreadTotal)
-                    Tab("Link", systemImage: "link", value: Router.Tab.link) { LinkView() }
-                    Tab(value: Router.Tab.search, role: .search) { SearchView() }
-                }
-            } else {
-                TabView(selection: $router.tab) {
-                    RecentsView()
-                        .tabItem { Label("Calls", systemImage: "clock.fill") }
-                        .badge(model.missedCount)
-                        .tag(Router.Tab.recents)
-                    ContactsView()
-                        .tabItem { Label("Contacts", systemImage: "person.crop.circle.fill") }
-                        .tag(Router.Tab.contacts)
-                    KeypadView()
-                        .tabItem { Label("Keypad", systemImage: "circle.grid.3x3.fill") }
-                        .tag(Router.Tab.keypad)
-                    MessagesView()
-                        .tabItem { Label("Messages", systemImage: "message.fill") }
-                        .badge(model.unreadTotal)
-                        .tag(Router.Tab.messages)
-                    LinkView()
-                        .tabItem { Label("Link", systemImage: "antenna.radiowaves.left.and.right") }
-                        .tag(Router.Tab.link)
-                }
+            // Six tabs in one row, no "More" (owner 2026-12-13). The system bar on iPhone holds only five, so it is
+            // hidden and LinkDotsTabBar draws all six.
+            TabView(selection: $router.tab) {
+                RecentsView().toolbar(.hidden, for: .tabBar).tag(Router.Tab.recents)
+                ContactsView().toolbar(.hidden, for: .tabBar).tag(Router.Tab.contacts)
+                KeypadView().toolbar(.hidden, for: .tabBar).tag(Router.Tab.keypad)
+                MessagesView().toolbar(.hidden, for: .tabBar).tag(Router.Tab.messages)
+                LinkView().toolbar(.hidden, for: .tabBar).tag(Router.Tab.link)
+                SearchView().toolbar(.hidden, for: .tabBar).tag(Router.Tab.search)
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) { LinkDotsTabBar() }
         }
         .onChangeCompat(of: router.tab) { t in if t != .link { router.lastTab = t } }
         .background(EdgeBackInstaller())
@@ -146,9 +123,97 @@ struct RootView: View {
     }
 }
 
+/// The bottom bar: all six tabs visible at once. Hidden in a conversation and while the keyboard is up, like the
+/// system bar.
+struct LinkDotsTabBar: View {
+    @Environment(\.appModel) private var model
+    @Environment(\.router) private var router
+    @State private var keyboard = false
+
+    private struct Item: Identifiable {
+        let tab: Router.Tab, title: LocalizedStringKey, icon: String
+        var id: Router.Tab { tab }
+    }
+    private static let items: [Item] = [
+        Item(tab: .recents, title: "Calls", icon: "clock.fill"),
+        Item(tab: .contacts, title: "Contacts", icon: "person.crop.circle.fill"),
+        Item(tab: .keypad, title: "Keypad", icon: "circle.grid.3x3.fill"),
+        Item(tab: .messages, title: "Messages", icon: "message.fill"),
+        Item(tab: .link, title: "Link", icon: "link"),
+        Item(tab: .search, title: "Search", icon: "magnifyingglass"),
+    ]
+
+    var body: some View { WithPerceptionTracking { bodyContent } }
+
+    @ViewBuilder private var bodyContent: some View {
+        let hidden = keyboard || model.openThread != nil || (router.selectingIn != nil && router.selectingIn == router.tab)
+        let current = router.tab
+        let missed = model.missedCount, unread = model.unreadTotal
+        VStack(spacing: 0) {
+            if !hidden {
+                HStack(spacing: 0) {
+                    ForEach(Self.items) { item in
+                        button(item, selected: item.tab == current,
+                               badge: item.tab == .recents ? missed : item.tab == .messages ? unread : 0)
+                    }
+                }
+                .padding(4)
+                .modifier(BarBackground())
+                .padding(.horizontal, 10)
+                .padding(.bottom, 2)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboard = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = false }
+    }
+
+    private func button(_ item: Item, selected: Bool, badge: Int) -> some View {
+        Button {
+            if router.tab != item.tab { router.tab = item.tab }
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: item.icon)
+                    .font(.system(size: 19, weight: .medium))
+                    .frame(height: 24)
+                    .overlay(alignment: .topTrailing) {
+                        if badge > 0 {
+                            Text(badge > 99 ? "99+" : "\(badge)")
+                                .font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                                .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
+                                .background(Color.red, in: Capsule())
+                                .offset(x: 12, y: -6)
+                        }
+                    }
+                Text(item.title)
+                    .font(.system(size: 10, weight: .semibold))
+                    .lineLimit(1).minimumScaleFactor(0.75)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .foregroundStyle(selected ? Color("AccentColor") : Color.primary)
+            .background { if selected { Capsule().fill(Color.primary.opacity(0.10)) } }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private struct BarBackground: ViewModifier {
+        func body(content: Content) -> some View {
+            if #available(iOS 26, *) {
+                content.glassEffect(.regular, in: Capsule())
+            } else {
+                content.background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.08)))
+            }
+        }
+    }
+}
+
 /// A call whose audio is on the other device (answered or dialed there): one tap moves it here.
 /// A swipe in from the left edge goes back to the tab before, like Safari's back swipe (owner, 2026-12-13: after
-/// Search there was no way back). It stays out of the way of a pushed screen's own back swipe and of sheets.
+/// Search there was no way back). The screen follows the finger and the tab before shows underneath, slightly
+/// parallaxed and dimmed (owner: with no animation it felt like a bug). It stays out of the way of a pushed screen's
+/// own back swipe and of sheets.
 struct EdgeBackInstaller: UIViewRepresentable {
     func makeUIView(context: Context) -> Host { Host() }
     func updateUIView(_ uiView: Host, context: Context) {}
@@ -169,10 +234,83 @@ struct EdgeBackInstaller: UIViewRepresentable {
             pan = g
         }
 
+        private var stage: UIView?, top: UIView?, under: UIView?, dim: UIView?
+
         @objc private func swiped(_ g: UIScreenEdgePanGestureRecognizer) {
-            guard g.state == .ended, let v = g.view else { return }
-            let t = g.translation(in: v), speed = g.velocity(in: v).x
-            if t.x > 70 || speed > 600 { Task { @MainActor in Router.shared.back() } }
+            guard let w = window else { return }
+            let width = w.bounds.width
+            let x = min(width, max(0, g.translation(in: w).x))
+            switch g.state {
+            case .began:
+                begin(in: w)
+                layout(x, width)
+            case .changed:
+                layout(x, width)
+            case .ended, .cancelled, .failed:
+                guard stage != nil else { return }
+                let speed = g.velocity(in: w).x
+                let commit = g.state == .ended && ((x > width * 0.4 && speed > -100) || speed > 700)
+                let rest = commit ? width - x : x
+                let springSpeed = rest > 1 ? abs(speed) / rest : 0
+                UIView.animate(withDuration: 0.38, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: springSpeed,
+                               options: [.allowUserInteraction, .beginFromCurrentState]) {
+                    self.layout(commit ? width : 0, width)
+                } completion: { _ in
+                    if commit {
+                        Router.shared.back()
+                        // Let SwiftUI draw the tab before taking the picture away.
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { self.finish(fade: true) }
+                    } else {
+                        self.finish(fade: false)
+                    }
+                }
+            default: break
+            }
+        }
+
+        private func begin(in w: UIWindow) {
+            finish(fade: false)
+            guard let prev = Router.shared.previousTab, let current = w.snapshotView(afterScreenUpdates: false) else { return }
+            let stage = UIView(frame: w.bounds)
+            stage.backgroundColor = .black
+            let under: UIView
+            if let snap = TabSnapshots.views[prev] {
+                under = snap
+            } else {
+                under = UIView()
+                under.backgroundColor = .systemBackground
+            }
+            under.transform = .identity
+            under.frame = w.bounds
+            let dim = UIView(frame: w.bounds)
+            dim.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+            current.frame = w.bounds
+            current.layer.shadowColor = UIColor.black.cgColor
+            current.layer.shadowOpacity = 0.35
+            current.layer.shadowRadius = 10
+            current.layer.shadowOffset = CGSize(width: -3, height: 0)
+            current.layer.shadowPath = UIBezierPath(rect: w.bounds).cgPath
+            stage.addSubview(under)
+            stage.addSubview(dim)
+            stage.addSubview(current)
+            w.addSubview(stage)
+            self.stage = stage; self.under = under; self.dim = dim; self.top = current
+        }
+
+        private func layout(_ x: CGFloat, _ width: CGFloat) {
+            top?.transform = CGAffineTransform(translationX: x, y: 0)
+            under?.transform = CGAffineTransform(translationX: -(width - x) * 0.3, y: 0)
+            dim?.alpha = 1 - x / max(width, 1)
+        }
+
+        private func finish(fade: Bool) {
+            guard let s = stage else { return }
+            stage = nil; top = nil; under = nil; dim = nil
+            if fade {
+                UIView.animate(withDuration: 0.12, animations: { s.alpha = 0 }) { _ in s.removeFromSuperview() }
+            } else {
+                s.removeFromSuperview()
+            }
         }
 
         // UIView already has this selector; overriding it answers as the edge pan delegate too.
@@ -182,7 +320,12 @@ struct EdgeBackInstaller: UIViewRepresentable {
             return !Self.hasPushedScreen(root)
         }
 
-        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+        // Like the system back swipe: the lists' own swipes and scrolling wait until a touch is known not to be an edge
+        // swipe, so a swipe from the edge never also opens a row's Call button.
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { false }
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            other is UIPanGestureRecognizer && !(other is UIScreenEdgePanGestureRecognizer)
+        }
 
         /// A visible navigation stack with a screen pushed: its own back swipe wins.
         private static func hasPushedScreen(_ vc: UIViewController) -> Bool {
@@ -190,6 +333,26 @@ struct EdgeBackInstaller: UIViewRepresentable {
             if let tabs = vc as? UITabBarController, let sel = tabs.selectedViewController { return hasPushedScreen(sel) }
             return vc.children.contains { $0.viewIfLoaded?.window != nil && hasPushedScreen($0) }
         }
+    }
+}
+
+/// A picture of each tab as it was left, shown under the screen during the back swipe.
+@MainActor enum TabSnapshots {
+    static var views: [Router.Tab: UIView] = [:]
+
+    static func take(for tab: Router.Tab) {
+        guard let w = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows)
+            .first(where: \.isKeyWindow), let v = w.snapshotView(afterScreenUpdates: false) else { return }
+        views[tab]?.removeFromSuperview()
+        views[tab] = v
+    }
+}
+
+/// Closes a list row left swiped open (a quick round of edit mode, out of sight).
+@MainActor enum SwipeReset {
+    static func run(_ mode: Binding<EditMode>) {
+        mode.wrappedValue = .active
+        DispatchQueue.main.async { mode.wrappedValue = .inactive }
     }
 }
 

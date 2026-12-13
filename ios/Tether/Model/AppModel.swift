@@ -1109,8 +1109,9 @@ final class AppModel {
         #if DEBUG
         debugAutoAnswer(c)
         #endif
-        // An answered or outgoing call brings the call screen up when the app is in front.
-        if !c.isEnded && c.state != "ringing" && callScreen != nil && !showCallScreen && !callScreenDismissed { showCallScreen = true }
+        // An outgoing call brings the call screen up. An incoming call answered from the banner does not: the owner
+        // stays where he was in the app, the call stays in the banner (owner, 2026-12-13); the green bar opens it.
+        if !c.isEnded && c.state != "ringing", let s = callScreen, !s.incoming, !showCallScreen, !callScreenDismissed { showCallScreen = true }
     }
 
     /// The user minimised the call screen for this call (a banner lets them return).

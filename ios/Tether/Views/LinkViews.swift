@@ -107,9 +107,7 @@ struct LinkView: View {
                         Text("Internet")
                     }
                     VPNSection().id("vpn")
-                    if let t = s.tools, t.ussd == true || t.find == true || t.ringer == true {
-                        PhoneToolsSection(status: s, tools: t).id("phonetools")
-                    }
+                    // Phone tools (USSD, ring the phone, ringer mode) removed from the Link tab (owner, 2026-12-13).
                     Section {
                         LabeledContent("Audio helper", value: s.helper.state == "running" ? String(localized: "Running") : String(localized: "Stopped"))
                             .accessibilityIdentifier("link.audioHelper")

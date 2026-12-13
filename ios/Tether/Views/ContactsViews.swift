@@ -51,8 +51,8 @@ struct ContactsView: View {
             }
             .overlay(alignment: .trailing) {
                 if search.isEmpty && !selecting && sections.count > 1 {
-                    // Like the iPhone: always A–Z and #; a letter with no contacts goes to the next one there is, # to the
-                    // Persian names and then the ones starting with a digit or symbol (owner, 2026-12-13).
+                    // Like the iPhone: always # and A–Z; a letter with no contacts goes to the next one there is. The
+                    // Persian sections have titles but no index letters (owner, 2026-12-13).
                     SectionIndex(keys: ContactsView.indexKeys) { key in
                         if let k = ContactsView.target(for: key, in: sections.map(\.key)) { proxy.scrollTo("sec.\(k)", anchor: .top) }
                     }
@@ -80,7 +80,10 @@ struct ContactsView: View {
             } message: {
                 Text("This contact will be deleted from your Android phone.")
             }
-            .toolbar(selecting ? .hidden : .automatic, for: .tabBar)
+            .toolbar(.hidden, for: .tabBar)
+            .onChangeCompat(of: selecting) { on in Router.shared.selectingIn = on ? .contacts : nil }
+            // A row left half swiped open stays open in the background: close it when the tab is left.
+            .onChangeCompat(of: Router.shared.tab) { t in if t != .contacts && !selecting { SwipeReset.run($editMode) } }
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     if selecting {
@@ -123,8 +126,8 @@ struct ContactsView: View {
     /// The unfiltered sections, grouped once per change of the contacts (they were grouped and sorted three times per redraw).
     @MainActor private static var cache: (rev: Int, list: [ContactSection])?
 
-    /// Contacts grouped like the iPhone's: A–Z, then the Persian names (ف, sorted the Persian way), then # (digits,
-    /// symbols, emoji) last.
+    /// Contacts grouped like the iPhone's: # (digits, symbols, emoji) first, then A–Z, then one section per Persian
+    /// letter (ا ب پ …, sorted the Persian way; owner 2026-12-13: titled, but not in the index on the right).
     private var sections: [ContactSection] {
         let contacts = filtered
         if search.isEmpty, let c = ContactsView.cache, c.rev == model.dataRev { return c.list }
@@ -132,7 +135,7 @@ struct ContactsView: View {
         let fa = Locale(identifier: "fa")
         let list = groups.keys.sorted(by: ContactsView.keyOrder).map { k -> ContactSection in
             let sorted = groups[k]!.sorted { a, b in
-                k == ContactsView.persianKey
+                !ContactsView.isLatinKey(k)
                     ? a.name.compare(b.name, options: [.caseInsensitive], range: nil, locale: fa) == .orderedAscending
                     : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
             }
@@ -142,27 +145,43 @@ struct ContactsView: View {
         return list
     }
 
-    static let persianKey = "ف"
-    static let indexKeys: [String] = (65...90).compactMap { UnicodeScalar($0).map { String($0) } } + ["#"]
+    static let indexKeys: [String] = ["#"] + (65...90).compactMap { UnicodeScalar($0).map { String($0) } }
+    /// The Persian alphabet, in order.
+    static let persianLetters: [Character] = Array("ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی")
+
+    static func isLatinKey(_ k: String) -> Bool {
+        k.count == 1 && (k.unicodeScalars.first.map { $0.value >= 65 && $0.value <= 90 } ?? false)
+    }
 
     static func sectionKey(_ name: String) -> String {
         guard let ch = name.trimmingCharacters(in: .whitespaces).first else { return "#" }
         guard ch.isLetter else { return "#" }
         let s = String(ch).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en")).uppercased()
-        if s.count == 1, let u = s.unicodeScalars.first, u.value >= 65, u.value <= 90 { return s }
-        return persianKey   // Persian (and any other alphabet)
+        if isLatinKey(s) { return s }
+        switch ch {   // Arabic forms of the same letters
+        case "آ", "أ", "إ", "ٱ": return "ا"
+        case "ي", "ى", "ئ": return "ی"
+        case "ك": return "ک"
+        case "ة", "ۀ": return "ه"
+        case "ؤ": return "و"
+        default: return String(ch)
+        }
     }
 
     static func keyOrder(_ a: String, _ b: String) -> Bool {
-        func rank(_ k: String) -> Int { k == "#" ? 2 : k == persianKey ? 1 : 0 }
+        func rank(_ k: String) -> (Int, Int) {
+            if k == "#" { return (0, 0) }
+            if isLatinKey(k) { return (1, Int(k.unicodeScalars.first!.value)) }
+            if let c = k.first, let i = persianLetters.firstIndex(of: c) { return (2, i) }
+            return (3, 0)
+        }
         let ra = rank(a), rb = rank(b)
         return ra != rb ? ra < rb : a < b
     }
 
-    /// The section an index letter goes to: that letter, else the next one there is (# goes to ف, then #).
+    /// The section an index letter goes to: that letter, else the next one there is.
     static func target(for key: String, in keys: [String]) -> String? {
-        if key == "#" { return keys.first { $0 == persianKey || $0 == "#" } ?? keys.last }
-        return keys.first { !keyOrder($0, key) } ?? keys.last
+        keys.first { !keyOrder($0, key) } ?? keys.last
     }
 
     private var filtered: [Contact] {
@@ -213,13 +232,10 @@ struct ContactRow: View {
                 } label: { Label("Call", systemImage: "phone.fill") }.tint(.green)
             }
         }
-        // Owner, 2026-12-12: swiping either way calls (Message stays in the long-press menu).
+        // Owner, 2026-12-13: swipe right calls, swipe left opens Messages.
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             if let p = contact.phones.first {
-                Button {
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    model.call(p.n, rememberedFor: p.n)
-                } label: { Label("Call", systemImage: "phone.fill") }.tint(.green)
+                Button { message(p.n) } label: { Label("Message", systemImage: "message.fill") }.tint(.blue)
             }
         }
     }

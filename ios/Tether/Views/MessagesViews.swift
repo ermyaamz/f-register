@@ -218,7 +218,8 @@ struct MessagesView: View {
             .scrollDismissesKeyboard(.immediately)
             .refreshable { model.requestSync() }
             .navigationTitle(filter == .spam ? LocalizedStringKey("Spam") : filter == .unread ? LocalizedStringKey("Unread") : LocalizedStringKey("Messages"))
-            .toolbar(selecting ? .hidden : .automatic, for: .tabBar)
+            .toolbar(.hidden, for: .tabBar)
+            .onChangeCompat(of: selecting) { on in Router.shared.selectingIn = on ? .messages : nil }
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     if selecting {
