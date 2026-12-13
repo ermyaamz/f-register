@@ -40,7 +40,7 @@ struct ContactsView: View {
                         ForEach(model.favourites) { c in FavouriteRow(contact: c) }
                     }
                 }
-                // Link Dots: A, B, C… sections like the iPhone's Contacts.
+                // Twin: A, B, C… sections like the iPhone's Contacts.
                 ForEach(sections, id: \.key) { sec in
                     Section {
                         ForEach(sec.contacts) { c in

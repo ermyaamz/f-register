@@ -217,7 +217,7 @@ struct LinkView: View {
         case .connecting, .handshaking: String(localized: "Connecting…")
         case .searching: model.isPaired ? String(localized: "Searching for Android phone…") : String(localized: "Not paired")
         case .poweredOff: String(localized: "Bluetooth is off")
-        case .unauthorized: String(localized: "Allow Bluetooth for Link Dots in Settings")
+        case .unauthorized: String(localized: "Allow Bluetooth for Twin in Settings")
         case .unpaired: String(localized: "Not paired")
         }
     }
@@ -289,7 +289,7 @@ private struct FirstCallView: View {
     private var readiness: LocalizedStringKey {
         guard model.linkState.isConnected else { return "Reconnect to the SIM phone to check call setup." }
         guard let status = model.liveStatus else { return "Waiting for call setup from the SIM phone." }
-        if !status.dialer { return "Set Link Dots as the default phone app on the SIM phone before testing." }
+        if !status.dialer { return "Set Twin as the default phone app on the SIM phone before testing." }
         if status.helper.audioUnavailable || status.helper.audioBlocked {
             return "You can control calls here. Call audio stays on the SIM phone."
         }
@@ -367,10 +367,10 @@ private struct SetupGuideSection: View {
         }
 
         Section {
-            step(1, title: "Set up Link Dots on Android",
-                 detail: "On the phone with the SIM, install Link Dots and complete its setup.")
+            step(1, title: "Set up Twin on Android",
+                 detail: "On the phone with the SIM, install Twin and complete its setup.")
             step(2, title: "Show the pairing code",
-                 detail: "In Link Dots on Android, tap Pair iPhone. The QR code is available for five minutes.")
+                 detail: "In Twin on Android, tap Pair iPhone. The QR code is available for five minutes.")
             step(3, title: "Scan with this device",
                  detail: "Keep both phones nearby. Scan it here, or point this iPhone's Camera at it and tap Open in Cellular. You can also enter the code manually from the scanner.")
         } header: {
@@ -577,7 +577,7 @@ struct ProblemReportView: View {
     private func build() async {
         let (text, created) = await ProblemReportBuilder.text(model: model)
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd-HHmm"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Link Dots problem report \(f.string(from: created)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Twin problem report \(f.string(from: created)).txt")
         try? text.write(to: url, atomically: true, encoding: .utf8)
         report = text
         file = url
@@ -611,7 +611,7 @@ struct BlockedListView: View {
                 if model.blockLists.system == true {
                     Text("This is the Android phone's own block list: it refuses these calls and messages itself, whichever device you use.")
                 } else {
-                    Text("Link Dots rejects these calls and does not forward these messages to your devices.")
+                    Text("Twin rejects these calls and does not forward these messages to your devices.")
                 }
             }
         }
@@ -689,9 +689,9 @@ enum CallAudioRows {
 
     static func micFooter(_ mic: String) -> String {
         switch micChoice(mic) {
-        case "mute": return String(localized: "Muting works on some phones only: on others it also mutes your voice for the other side. Link Dots checks during each call and turns the mute off if your voice does not get through.")
+        case "mute": return String(localized: "Muting works on some phones only: on others it also mutes your voice for the other side. Twin checks during each call and turns the mute off if your voice does not get through.")
         case "open": return String(localized: "The Android phone's microphone stays in the call: the other side may hear your voice twice, and the room around the phone.")
-        default: return String(localized: "Link Dots puts the call in Android's redirect audio mode: the Android phone's own microphone and earpiece leave the call, so the other side hears only this iPhone. Link Dots checks that both directions still work and keeps the microphone on where the phone does not allow it.")
+        default: return String(localized: "Twin puts the call in Android's redirect audio mode: the Android phone's own microphone and earpiece leave the call, so the other side hears only this iPhone. Twin checks that both directions still work and keeps the microphone on where the phone does not allow it.")
         }
     }
 
@@ -774,7 +774,7 @@ struct PhoneToolsSection: View {
                 } label: { Label("Ringer", systemImage: "bell") }
                 .disabled(!model.linkState.isConnected)
                 if status.dnd == false {
-                    Text("Silent needs Do Not Disturb access for Link Dots on the Android phone.").font(.footnote).foregroundStyle(.secondary)
+                    Text("Silent needs Do Not Disturb access for Twin on the Android phone.").font(.footnote).foregroundStyle(.secondary)
                 }
             }
             if let e = model.phoneToolError { Text(e).font(.footnote).foregroundStyle(.red) }
@@ -826,7 +826,7 @@ struct PairingView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Text("Scan the code shown in Link Dots on the Android phone.")
+                    Text("Scan the code shown in Twin on the Android phone.")
                         .font(.body)
                         .foregroundStyle(.secondary)
 
@@ -939,7 +939,7 @@ struct PairingView: View {
     private func scan(_ text: String) {
         guard !manual && !completed else { return }
         guard let code = PairingCode.parse(text) else {
-            error = String(localized: "That is not a Link Dots pairing code.")
+            error = String(localized: "That is not a Twin pairing code.")
             UINotificationFeedbackGenerator().notificationOccurred(.warning)
             return
         }
@@ -994,7 +994,7 @@ struct ManualPairingView: View {
                         Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.orange)
                             .accessibilityIdentifier("pairing.manual.error")
                     } else {
-                        Text("Paste a pairing link or type the code from Link Dots on your Android phone.")
+                        Text("Paste a pairing link or type the code from Twin on your Android phone.")
                     }
                 }
             }
@@ -1013,7 +1013,7 @@ struct ManualPairingView: View {
 
     private func use() {
         if let code = PairingCode.parse(trimmedCode) { done(code) }
-        else { error = String(localized: "That is not a Link Dots pairing code.") }
+        else { error = String(localized: "That is not a Twin pairing code.") }
     }
 }
 
@@ -1140,7 +1140,7 @@ private struct QRScanner: UIViewControllerRepresentable {
     }
 }
 
-/// Link Dots: everything the Link tab used to show about call audio, plus the log and problem report, one tap away.
+/// Twin: everything the Link tab used to show about call audio, plus the log and problem report, one tap away.
 struct AdvancedLinkView: View {
     @Environment(\.appModel) private var model
 
@@ -1156,14 +1156,14 @@ struct AdvancedLinkView: View {
                             Text("Call audio is not available on this Android phone: it needs Android 11 or later. Calls are still answered, placed and ended here, but you hear and speak on the Android phone.")
                                 .font(.footnote).foregroundStyle(.orange)
                         } else if s.helper.audioBlocked {
-                            Text("This Android phone's software gives Link Dots no call audio (the call sounds like silence to it). Calls are still answered, placed and ended here, but you hear and speak on the Android phone. A system update, or a self-test during a call that hears the call, turns call audio back on. If calls on the phone itself have no sound either, restart the phone once.")
+                            Text("This Android phone's software gives Twin no call audio (the call sounds like silence to it). Calls are still answered, placed and ended here, but you hear and speak on the Android phone. A system update, or a self-test during a call that hears the call, turns call audio back on. If calls on the phone itself have no sound either, restart the phone once.")
                                 .font(.footnote).foregroundStyle(.orange)
                         }
                         if s.helper.stoppedWithoutWifi {
                             Text("No call audio right now: the Android phone is not on Wi-Fi, so it cannot start its audio helper (Wireless debugging needs Wi-Fi). Connect it to Wi-Fi, or set up TCP debugging on it (Setup).")
                                 .font(.footnote).foregroundStyle(.orange)
                         } else if s.helper.stopsWithoutWifi {
-                            Text("Call audio stops if the Android phone leaves Wi-Fi. To keep it, turn on USB debugging there: Link Dots › Call audio › Turn on USB debugging.")
+                            Text("Call audio stops if the Android phone leaves Wi-Fi. To keep it, turn on USB debugging there: Twin › Call audio › Turn on USB debugging.")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                         if s.helper.stopsOnUsbUnplug {
@@ -1226,7 +1226,7 @@ struct AdvancedLinkView: View {
                         if let mic = s.helper.mic {
                             Text(CallAudioRows.micFooter(mic))
                         } else if CallAudioRows.showsMicToggle(s) {
-                            Text("Off is safest: on some Android phones muting their microphone also mutes your voice for the other side. When it is on, Link Dots checks during each call and turns the mute off if your voice does not get through.")
+                            Text("Off is safest: on some Android phones muting their microphone also mutes your voice for the other side. When it is on, Twin checks during each call and turns the mute off if your voice does not get through.")
                         }
                     }
             }

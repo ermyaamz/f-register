@@ -662,7 +662,7 @@ final class AppModel {
 
     var favourites: [Contact] { data.contacts.filter(\.starred) }
 
-    /// Link Dots: deletes contacts on the Android phone (shown at once; the phone's re-sync settles it).
+    /// Twin: deletes contacts on the Android phone (shown at once; the phone's re-sync settles it).
     func deleteContacts(_ ids: [Int64]) {
         guard !ids.isEmpty, requireLink() else { return }
         let gone = Set(ids)

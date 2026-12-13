@@ -8,7 +8,7 @@ struct RecentsView: View {
     @State private var missedOnly = false
     @State private var search = ""
     @State private var clearing = false
-    /// Link Dots: a tapped entry opens its actions under it (Info, Message, a call on each SIM) instead of calling.
+    /// Twin: a tapped entry opens its actions under it (Info, Message, a call on each SIM) instead of calling.
     @State private var expanded: Int64?
     @State private var info: CallEntry?
     @State private var editMode: EditMode = .inactive
@@ -43,7 +43,7 @@ struct RecentsView: View {
 
     @ViewBuilder private func row(_ e: CallEntry) -> some View {
         VStack(spacing: 10) {
-            // Link Dots: iOS 26 Calls row: avatar, name, "↗ Irancell · 2:31", time, round call button.
+            // Twin: iOS 26 Calls row: avatar, name, "↗ Irancell · 2:31", time, round call button.
             HStack(spacing: 12) {
                 Avatar(name: model.name(for: e.num) ?? e.name ?? "", photo: model.photo(for: e.num), size: 45)
                 VStack(alignment: .leading, spacing: 2) {
@@ -319,7 +319,7 @@ struct RecentInfoView: View {
 struct CallHistorySection: View {
     @Environment(\.appModel) private var model
     let history: [CallEntry]
-    /// Link Dots: like Phone's Info, a few calls only; the rest on request.
+    /// Twin: like Phone's Info, a few calls only; the rest on request.
     @State private var all = false
 
     var body: some View { WithPerceptionTracking { bodyContent } }

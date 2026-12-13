@@ -480,7 +480,7 @@ struct ThreadView: View {
                                 picked.formSymmetricDifference([r.message.id])
                             })
                             .padding(.bottom, r.tail ? 8 : 2)
-                            // Link Dots: a new text pops in softly from below, as in Messages.
+                            // Twin: a new text pops in softly from below, as in Messages.
                             .transition(.scale(scale: 0.9, anchor: .bottom).combined(with: .opacity))
                             .id(r.message.id)
                         if let st = r.status {

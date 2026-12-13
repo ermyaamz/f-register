@@ -578,7 +578,7 @@ struct SimPicker: View {
 
     var body: some View { WithPerceptionTracking { bodyContent } }
 
-    /// Link Dots: both SIMs side by side (carrier name and colour); the one not chosen is dimmed. No menu.
+    /// Twin: both SIMs side by side (carrier name and colour); the one not chosen is dimmed. No menu.
     @ViewBuilder private var bodyContent: some View {
         if model.sims.count > 1 {
             HStack(spacing: 8) {

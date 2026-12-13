@@ -1,7 +1,7 @@
 import SwiftUI
 import TetherCore
 
-/// Link Dots: the Iranian carriers by name and colour (Irancell yellow, Hamrah-e Aval blue), shown wherever a SIM is.
+/// Twin: the Iranian carriers by name and colour (Irancell yellow, Hamrah-e Aval blue), shown wherever a SIM is.
 enum Carrier: Equatable {
     case irancell, mci, rightel, other
 

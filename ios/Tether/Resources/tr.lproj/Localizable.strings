@@ -1,6 +1,6 @@
 /* Turkish (Türkçe), best effort (#39): a string missing here shows in English. Keys are the English text. */
 "All" = "Tümü";
-"Allow Bluetooth for Link Dots in Settings" = "Ayarlar'da Link Dots için Bluetooth'a izin verin";
+"Allow Bluetooth for Twin in Settings" = "Ayarlar'da Twin için Bluetooth'a izin verin";
 "Android phone silent" = "Android telefon sessizde";
 "Audio helper" = "Ses yardımcısı";
 "Battery" = "Pil";
@@ -43,8 +43,8 @@
 "Not set" = "Ayarlanmadı";
 "Off" = "Kapalı";
 "On" = "Açık";
-"On the Android phone, open Link Dots and tap Pair iPhone, then scan the code. Calls, messages, contacts and call history stay between the two phones; there is no server." = "Android telefonda Link Dots'ı açın ve iPhone'u eşleştir'e dokunun, sonra kodu tarayın. Aramalar, mesajlar, kişiler ve arama geçmişi iki telefon arasında kalır; sunucu yoktur.";
-"Open Link Dots on the Android phone and check that Bluetooth is enabled on both devices." = "Android telefonda Link Dots’ı açın ve her iki cihazda da Bluetooth’un açık olduğunu kontrol edin.";
+"On the Android phone, open Twin and tap Pair iPhone, then scan the code. Calls, messages, contacts and call history stay between the two phones; there is no server." = "Android telefonda Twin'ı açın ve iPhone'u eşleştir'e dokunun, sonra kodu tarayın. Aramalar, mesajlar, kişiler ve arama geçmişi iki telefon arasında kalır; sunucu yoktur.";
+"Open Twin on the Android phone and check that Bluetooth is enabled on both devices." = "Android telefonda Twin’ı açın ve her iki cihazda da Bluetooth’un açık olduğunu kontrol edin.";
 "Other" = "Diğer";
 "Pair" = "Eşleştir";
 "Pair again" = "Yeniden eşleştir";
@@ -57,7 +57,7 @@
 "Run call-audio self-test" = "Arama sesi öz testini çalıştır";
 "Running" = "Çalışıyor";
 "Save" = "Kaydet";
-"Scan the code shown in Link Dots on the Android phone." = "Android telefondaki Link Dots'da gösterilen kodu tarayın.";
+"Scan the code shown in Twin on the Android phone." = "Android telefondaki Twin'da gösterilen kodu tarayın.";
 "Searching for Android phone…" = "Android telefon aranıyor…";
 "Searching…" = "Aranıyor…";
 "Search contacts" = "Kişilerde ara";
@@ -70,9 +70,9 @@
 "Stopped" = "Durdu";
 "Sync everything again" = "Her şeyi yeniden eşitle";
 "Syncing…" = "Eşitleniyor…";
-"Link Dots" = "Link Dots";
+"Twin" = "Twin";
 "Text message" = "Kısa mesaj";
-"That is not a Link Dots pairing code." = "Bu bir Link Dots eşleştirme kodu değil.";
+"That is not a Twin pairing code." = "Bu bir Twin eşleştirme kodu değil.";
 "The contact is saved on your Android phone." = "Kişi Android telefonunuza kaydedildi.";
 "To" = "Kime";
 "Type" = "Tür";
@@ -99,7 +99,7 @@
 "Touch to return to call" = "Aramaya dönmek için dokunun";
 "Message too long" = "Mesaj çok uzun";
 "Will send when the Android phone is back in reach" = "Android telefon yeniden erişilebilir olunca gönderilecek";
-"Link Dots keeps the link in the background and when the screen is locked. Swiping Link Dots away in the app switcher stops it until you open it again: iOS does not relaunch a force-quit app for Bluetooth." = "Link Dots bağlantıyı arka planda ve ekran kilitliyken sürdürür. Link Dots'ı uygulama değiştiricide kaydırarak kapatmak, onu yeniden açana kadar durdurur: iOS, zorla kapatılan bir uygulamayı Bluetooth için yeniden başlatmaz.";
+"Twin keeps the link in the background and when the screen is locked. Swiping Twin away in the app switcher stops it until you open it again: iOS does not relaunch a force-quit app for Bluetooth." = "Twin bağlantıyı arka planda ve ekran kilitliyken sürdürür. Twin'ı uygulama değiştiricide kaydırarak kapatmak, onu yeniden açana kadar durdurur: iOS, zorla kapatılan bir uygulamayı Bluetooth için yeniden başlatmaz.";
 "Text Message · SMS" = "Kısa Mesaj · SMS";
 "Not Delivered" = "İletilmedi";
 "Sending…" = "Gönderiliyor…";
@@ -145,7 +145,7 @@
 "Kept on the Android phone and shared by all your devices." = "Android telefonda tutulur ve tüm cihazlarınızca paylaşılır.";
 "No Blocked Contacts" = "Engellenen Kişi Yok";
 "This is the Android phone's own block list: it refuses these calls and messages itself, whichever device you use." = "Bu, Android telefonun kendi engel listesidir: hangi cihazı kullanırsanız kullanın, bu aramaları ve mesajları kendisi reddeder.";
-"Link Dots rejects these calls and does not forward these messages to your devices." = "Link Dots bu aramaları reddeder ve bu mesajları cihazlarınıza iletmez.";
+"Twin rejects these calls and does not forward these messages to your devices." = "Twin bu aramaları reddeder ve bu mesajları cihazlarınıza iletmez.";
 "The Android phone is not connected." = "Android telefon bağlı değil.";
 "Not deleted" = "Silinmedi";
 "Share VPN" = "VPN'i paylaş";
@@ -172,7 +172,7 @@
 "Airplane mode" = "Uçak modu";
 "Network · %@" = "Ağ · %@";
 "Turn on the hotspot and join it in Settings › Wi-Fi to use the Android phone's internet here. Bluetooth tethering is slower: after switching it on, tap the Android phone in Settings › Bluetooth. Airplane mode keeps Bluetooth on so this link stays up; if the link is not back within 90 seconds it switches itself off. The hotspot and Bluetooth tethering come back on after it." = "Android telefonun internetini burada kullanmak için erişim noktasını açın ve Ayarlar › Wi-Fi'da ona katılın. Bluetooth ile paylaşım daha yavaştır: açtıktan sonra Ayarlar › Bluetooth'ta Android telefona dokunun. Uçak modu Bluetooth'u açık tutar, böylece bu bağlantı sürer; bağlantı 90 saniye içinde geri gelmezse kendini kapatır. Erişim noktası ve Bluetooth ile paylaşım ardından yeniden açılır.";
-"On the Android phone, open Link Dots and tap Pair iPhone, then scan the code with the Camera or here (or paste it). Calls, messages, contacts and call history stay between your devices; there is no server." = "Android telefonda Link Dots'ı açın ve iPhone'u eşleştir'e dokunun, sonra kodu Kamera ile veya burada tarayın (ya da yapıştırın). Aramalar, mesajlar, kişiler ve arama geçmişi cihazlarınız arasında kalır; sunucu yoktur.";
+"On the Android phone, open Twin and tap Pair iPhone, then scan the code with the Camera or here (or paste it). Calls, messages, contacts and call history stay between your devices; there is no server." = "Android telefonda Twin'ı açın ve iPhone'u eşleştir'e dokunun, sonra kodu Kamera ile veya burada tarayın (ya da yapıştırın). Aramalar, mesajlar, kişiler ve arama geçmişi cihazlarınız arasında kalır; sunucu yoktur.";
 "Refresh the app before this date in the tool you installed it with (SideStore, AltStore or Sideloadly). A free Apple account's signature lasts 7 days." = "Uygulamayı, yüklediğiniz araçta (SideStore, AltStore veya Sideloadly) bu tarihten önce yenileyin. Ücretsiz bir Apple hesabının imzası 7 gün sürer.";
 "Move here" = "Buraya taşı";
 "On %@" = "%@ cihazında";
@@ -200,7 +200,7 @@
 "Vibrate" = "Titreşim";
 "Silent" = "Sessiz";
 "Not a carrier code (like *123#)" = "Operatör kodu değil (*123# gibi)";
-"Silent needs Do Not Disturb access for Link Dots on the Android phone." = "Sessiz için Android telefonda Link Dots'a Rahatsız Etmeyin erişimi gerekir.";
+"Silent needs Do Not Disturb access for Twin on the Android phone." = "Sessiz için Android telefonda Twin'a Rahatsız Etmeyin erişimi gerekir.";
 "Carrier codes are sent from the Android phone's SIM and may cost money. Find phone rings the Android phone loudly for up to 30 seconds, until it is unlocked or you switch it off." = "Operatör kodları Android telefonun SIM'inden gönderilir ve ücretli olabilir. Telefonu bul, Android telefonu kilidi açılana veya siz kapatana kadar en fazla 30 saniye yüksek sesle çaldırır.";
 "Call %@?" = "%@ aransın mı?";
 "The call goes through your Android phone." = "Arama Android telefonunuz üzerinden yapılır.";
@@ -209,9 +209,9 @@
 "Show in Keypad" = "Tuş Takımı'nda göster";
 "Show calls in the Phone app" = "Aramaları Telefon uygulamasında göster";
 "Numbers in other apps" = "Diğer uygulamalardaki numaralar";
-"Copy contacts puts the Android phone's contacts in a \"Link Dots\" group in this iPhone's Contacts, kept up to date, so the Phone app, Siri and caller ID show their names; numbers already in your own contacts are left out. Switching it off deletes exactly those copies. Calls made here also appear in the Phone app's Recents; tapping one calls back through the Android phone. To call numbers you tap in other apps, choose this app in Settings › Apps › Default Apps › Calling (needs a paid Apple developer account), or use the \"Call with\" shortcut in the Shortcuts app." = "Kişileri kopyala, Android telefonun kişilerini bu iPhone'un Kişiler uygulamasında \"Link Dots\" grubuna koyar ve güncel tutar; böylece Telefon uygulaması, Siri ve arayan kimliği adlarını gösterir. Kendi kişilerinizde zaten olan numaralar kopyalanmaz. Kapatmak tam olarak bu kopyaları siler. Burada yapılan aramalar Telefon uygulamasının Son Aramalar listesinde de görünür; birine dokunmak Android telefon üzerinden geri arar. Diğer uygulamalarda dokunduğunuz numaraları aramak için Ayarlar › Uygulamalar › Varsayılan Uygulamalar › Arama'da bu uygulamayı seçin (ücretli Apple geliştirici hesabı gerekir) veya Kestirmeler uygulamasındaki \"Şununla ara\" kestirmesini kullanın.";
+"Copy contacts puts the Android phone's contacts in a \"Twin\" group in this iPhone's Contacts, kept up to date, so the Phone app, Siri and caller ID show their names; numbers already in your own contacts are left out. Switching it off deletes exactly those copies. Calls made here also appear in the Phone app's Recents; tapping one calls back through the Android phone. To call numbers you tap in other apps, choose this app in Settings › Apps › Default Apps › Calling (needs a paid Apple developer account), or use the \"Call with\" shortcut in the Shortcuts app." = "Kişileri kopyala, Android telefonun kişilerini bu iPhone'un Kişiler uygulamasında \"Twin\" grubuna koyar ve güncel tutar; böylece Telefon uygulaması, Siri ve arayan kimliği adlarını gösterir. Kendi kişilerinizde zaten olan numaralar kopyalanmaz. Kapatmak tam olarak bu kopyaları siler. Burada yapılan aramalar Telefon uygulamasının Son Aramalar listesinde de görünür; birine dokunmak Android telefon üzerinden geri arar. Diğer uygulamalarda dokunduğunuz numaraları aramak için Ayarlar › Uygulamalar › Varsayılan Uygulamalar › Arama'da bu uygulamayı seçin (ücretli Apple geliştirici hesabı gerekir) veya Kestirmeler uygulamasındaki \"Şununla ara\" kestirmesini kullanın.";
 "Copy contacts to this iPhone" = "Kişileri bu iPhone'a kopyala";
-"%lld contacts from the Android phone in the Link Dots group" = "Link Dots grubunda Android telefondan %lld kişi";
+"%lld contacts from the Android phone in the Twin group" = "Twin grubunda Android telefondan %lld kişi";
 "Could not copy contacts: %@" = "Kişiler kopyalanamadı: %@";
 "Contacts access was refused: allow it in Settings › Cellular › Contacts." = "Kişilere erişim reddedildi: Ayarlar › Cellular › Kişiler'den izin verin.";
 "No Results for “%@”" = "“%@” için Sonuç Yok";
@@ -226,11 +226,11 @@
 "Not muted by the phone" = "Telefon tarafından susturulmuyor";
 "Not checked" = "Denetlenmedi";
 "Call audio is not available on this Android phone: it needs Android 11 or later. Calls are still answered, placed and ended here, but you hear and speak on the Android phone." = "Arama sesi bu Android telefonda kullanılamıyor: Android 11 veya üstü gerekir. Aramalar yine burada yanıtlanır, yapılır ve bitirilir, ancak Android telefondan duyar ve konuşursunuz.";
-"This Android phone's software gives Link Dots no call audio (the call sounds like silence to it). Calls are still answered, placed and ended here, but you hear and speak on the Android phone. A system update, or a self-test during a call that hears the call, turns call audio back on. If calls on the phone itself have no sound either, restart the phone once." = "Bu Android telefonun yazılımı Link Dots'a arama sesi vermiyor (arama ona sessizlik gibi geliyor). Aramalar yine burada yanıtlanır, yapılır ve bitirilir, ancak Android telefondan duyar ve konuşursunuz. Bir sistem güncellemesi veya aramayı duyan bir öz test arama sesini yeniden açar. Telefonun kendi aramalarında da ses yoksa telefonu bir kez yeniden başlatın.";
+"This Android phone's software gives Twin no call audio (the call sounds like silence to it). Calls are still answered, placed and ended here, but you hear and speak on the Android phone. A system update, or a self-test during a call that hears the call, turns call audio back on. If calls on the phone itself have no sound either, restart the phone once." = "Bu Android telefonun yazılımı Twin'a arama sesi vermiyor (arama ona sessizlik gibi geliyor). Aramalar yine burada yanıtlanır, yapılır ve bitirilir, ancak Android telefondan duyar ve konuşursunuz. Bir sistem güncellemesi veya aramayı duyan bir öz test arama sesini yeniden açar. Telefonun kendi aramalarında da ses yoksa telefonu bir kez yeniden başlatın.";
 "No call audio right now: the Android phone is not on Wi-Fi, so it cannot start its audio helper (Wireless debugging needs Wi-Fi). Connect it to Wi-Fi, or set up TCP debugging on it (Setup)." = "Şu anda arama sesi yok: Android telefon Wi-Fi'da değil, bu yüzden ses yardımcısını başlatamıyor (kablosuz hata ayıklama Wi-Fi gerektirir). Onu Wi-Fi'a bağlayın veya üzerinde TCP hata ayıklamayı kurun (Kurulum).";
-"Call audio stops if the Android phone leaves Wi-Fi. To keep it, turn on USB debugging there: Link Dots › Call audio › Turn on USB debugging." = "Android telefon Wi-Fi'dan ayrılırsa arama sesi durur. Korumak için orada USB hata ayıklamayı açın: Link Dots › Arama sesi › USB hata ayıklamayı aç.";
-"Link Dots may not use this iPhone's microphone, so the other side hears nothing. Allow it in Settings › Privacy & Security › Microphone." = "Link Dots bu iPhone'un mikrofonunu kullanamıyor, bu yüzden karşı taraf hiçbir şey duymuyor. Ayarlar › Gizlilik ve Güvenlik › Mikrofon'dan izin verin.";
-"Off is safest: on some Android phones muting their microphone also mutes your voice for the other side. When it is on, Link Dots checks during each call and turns the mute off if your voice does not get through." = "En güvenlisi kapalı tutmaktır: bazı Android telefonlarda mikrofonu sessize almak sesinizi karşı taraf için de keser. Açıkken Link Dots her aramada denetler ve sesiniz ulaşmıyorsa sessize almayı kapatır.";
+"Call audio stops if the Android phone leaves Wi-Fi. To keep it, turn on USB debugging there: Twin › Call audio › Turn on USB debugging." = "Android telefon Wi-Fi'dan ayrılırsa arama sesi durur. Korumak için orada USB hata ayıklamayı açın: Twin › Arama sesi › USB hata ayıklamayı aç.";
+"Twin may not use this iPhone's microphone, so the other side hears nothing. Allow it in Settings › Privacy & Security › Microphone." = "Twin bu iPhone'un mikrofonunu kullanamıyor, bu yüzden karşı taraf hiçbir şey duymuyor. Ayarlar › Gizlilik ve Güvenlik › Mikrofon'dan izin verin.";
+"Off is safest: on some Android phones muting their microphone also mutes your voice for the other side. When it is on, Twin checks during each call and turns the mute off if your voice does not get through." = "En güvenlisi kapalı tutmaktır: bazı Android telefonlarda mikrofonu sessize almak sesinizi karşı taraf için de keser. Açıkken Twin her aramada denetler ve sesiniz ulaşmıyorsa sessize almayı kapatır.";
 "Android phone's microphone" = "Android telefonun mikrofonu";
 "Off during calls" = "Aramalarda kapalı";
 "Muted" = "Sessiz";
@@ -238,16 +238,16 @@
 "Microphone out of the call" = "Mikrofon aramanın dışında";
 "Microphone muted" = "Mikrofon sessizde";
 "Microphone on" = "Mikrofon açık";
-"Muting works on some phones only: on others it also mutes your voice for the other side. Link Dots checks during each call and turns the mute off if your voice does not get through." = "Sessize alma yalnızca bazı telefonlarda çalışır: diğerlerinde sesinizi karşı taraf için de keser. Link Dots her aramada denetler ve sesiniz ulaşmıyorsa sessize almayı kapatır.";
+"Muting works on some phones only: on others it also mutes your voice for the other side. Twin checks during each call and turns the mute off if your voice does not get through." = "Sessize alma yalnızca bazı telefonlarda çalışır: diğerlerinde sesinizi karşı taraf için de keser. Twin her aramada denetler ve sesiniz ulaşmıyorsa sessize almayı kapatır.";
 "The Android phone's microphone stays in the call: the other side may hear your voice twice, and the room around the phone." = "Android telefonun mikrofonu aramada kalır: karşı taraf sesinizi iki kez ve telefonun çevresindeki sesleri duyabilir.";
-"Link Dots puts the call in Android's redirect audio mode: the Android phone's own microphone and earpiece leave the call, so the other side hears only this iPhone. Link Dots checks that both directions still work and keeps the microphone on where the phone does not allow it." = "Link Dots aramayı Android'in yönlendirilmiş ses moduna alır: Android telefonun kendi mikrofonu ve ahizesi aramadan çıkar, böylece karşı taraf yalnızca bu iPhone'u duyar. Link Dots her iki yönün de çalıştığını denetler ve telefonun izin vermediği yerde mikrofonu açık tutar.";
+"Twin puts the call in Android's redirect audio mode: the Android phone's own microphone and earpiece leave the call, so the other side hears only this iPhone. Twin checks that both directions still work and keeps the microphone on where the phone does not allow it." = "Twin aramayı Android'in yönlendirilmiş ses moduna alır: Android telefonun kendi mikrofonu ve ahizesi aramadan çıkar, böylece karşı taraf yalnızca bu iPhone'u duyar. Twin her iki yönün de çalıştığını denetler ve telefonun izin vermediği yerde mikrofonu açık tutar.";
 "Set up" = "Kur";
 "Connect your Android phone" = "Android telefonunuzu bağlayın";
 "Use your Android SIM for calls and texts on this device." = "Android SIM'inizi bu cihazda arama ve mesajlar için kullanın.";
-"Set up Link Dots on Android" = "Link Dots'ı Android'de kurun";
-"On the phone with the SIM, install Link Dots and complete its setup." = "SIM kartlı telefona Link Dots'ı yükleyin ve kurulumunu tamamlayın.";
+"Set up Twin on Android" = "Twin'ı Android'de kurun";
+"On the phone with the SIM, install Twin and complete its setup." = "SIM kartlı telefona Twin'ı yükleyin ve kurulumunu tamamlayın.";
 "Show the pairing code" = "Eşleştirme kodunu göster";
-"In Link Dots on Android, tap Pair iPhone. The QR code is available for five minutes." = "Android'deki Link Dots'da iPhone'u eşleştir'e dokunun. QR kod beş dakika boyunca kullanılabilir.";
+"In Twin on Android, tap Pair iPhone. The QR code is available for five minutes." = "Android'deki Twin'da iPhone'u eşleştir'e dokunun. QR kod beş dakika boyunca kullanılabilir.";
 "Scan with this device" = "Bu cihazla tarayın";
 "Keep both phones nearby. Scan it here, or point this iPhone's Camera at it and tap Open in Cellular. You can also enter the code manually from the scanner." = "İki telefonu da yakında tutun. Kodu burada tarayın veya bu iPhone'un Kamera'sını ona tutup Cellular'da Aç'a dokunun. Kodu tarayıcıdan elle de girebilirsiniz.";
 "Turn on Bluetooth in Settings on this device before pairing." = "Eşleştirmeden önce bu cihazda Ayarlar'dan Bluetooth'u açın.";
@@ -259,9 +259,9 @@
 "Calls, texts, contacts and call history of that phone will come to this iPhone over Bluetooth." = "O telefonun aramaları, mesajları, kişileri ve arama geçmişi Bluetooth üzerinden bu iPhone'a gelir.";
 "That pairing code is incomplete. Show a new code on the Android phone and scan it again." = "Bu eşleştirme kodu eksik. Android telefonda yeni bir kod gösterin ve yeniden tarayın.";
 "Paste or type a pairing code you have as text (tether1:… or tether://pair?…). The Android phone shows it as a QR code: scanning is quicker." = "Metin olarak sahip olduğunuz bir eşleştirme kodunu yapıştırın veya yazın (tether1:… veya tether://pair?…). Android telefon onu QR kod olarak gösterir: taramak daha hızlıdır.";
-"Microphone off for Link Dots" = "Link Dots için mikrofon kapalı";
+"Microphone off for Twin" = "Twin için mikrofon kapalı";
 "The other side cannot hear you. Allow the microphone in Settings › Privacy & Security › Microphone." = "Karşı taraf sizi duyamıyor. Ayarlar › Gizlilik ve Güvenlik › Mikrofon'dan mikrofona izin verin.";
-"Microphone off for Link Dots: the other side cannot hear you. Allow it in Settings › Privacy & Security › Microphone." = "Link Dots için mikrofon kapalı: karşı taraf sizi duyamıyor. Ayarlar › Gizlilik ve Güvenlik › Mikrofon'dan izin verin.";
+"Microphone off for Twin: the other side cannot hear you. Allow it in Settings › Privacy & Security › Microphone." = "Twin için mikrofon kapalı: karşı taraf sizi duyamıyor. Ayarlar › Gizlilik ve Güvenlik › Mikrofon'dan izin verin.";
 "This iPhone's microphone gives no sound: the other side may not hear you." = "Bu iPhone'un mikrofonu ses vermiyor: karşı taraf sizi duymayabilir.";
 "Does not reach: microphone off on this iPhone" = "Ulaşmıyor: bu iPhone'da mikrofon kapalı";
 "Does not reach: no sound from this iPhone's microphone" = "Ulaşmıyor: bu iPhone'un mikrofonundan ses gelmiyor";
@@ -274,7 +274,7 @@
 "You can still pair by entering the code manually." = "Kodu elle girerek yine de eşleştirebilirsiniz.";
 "Pairing code" = "Eşleştirme kodu";
 "Paste pairing code" = "Eşleştirme kodunu yapıştır";
-"Paste a pairing link or type the code from Link Dots on your Android phone." = "Bir eşleştirme bağlantısı yapıştırın veya Android telefonunuzdaki Link Dots'da gösterilen kodu yazın.";
+"Paste a pairing link or type the code from Twin on your Android phone." = "Bir eşleştirme bağlantısı yapıştırın veya Android telefonunuzdaki Twin'da gösterilen kodu yazın.";
 "Send a problem report" = "Sorun raporu gönder";
 "Problem report" = "Sorun raporu";
 "Building the report…" = "Rapor hazırlanıyor…";
@@ -329,7 +329,7 @@
 "Call setup" = "Arama kurulumu";
 "Reconnect to the SIM phone to check call setup." = "Arama kurulumunu kontrol etmek için SIM telefonuna yeniden bağlanın.";
 "Waiting for call setup from the SIM phone." = "SIM telefonundan arama kurulumu bekleniyor.";
-"Set Link Dots as the default phone app on the SIM phone before testing." = "Test etmeden önce Link Dots'i SIM telefonunda varsayılan telefon uygulaması yapın.";
+"Set Twin as the default phone app on the SIM phone before testing." = "Test etmeden önce Twin'i SIM telefonunda varsayılan telefon uygulaması yapın.";
 "You can control calls here. Call audio stays on the SIM phone." = "Aramaları buradan yönetebilirsiniz. Arama sesi SIM telefonunda kalır.";
 "Connect the SIM phone to Wi-Fi to start the audio helper." = "Ses yardımcısını başlatmak için SIM telefonunu Wi-Fi'a bağlayın.";
 "Start the audio helper on the SIM phone to test call audio here." = "Arama sesini burada test etmek için SIM telefonunda ses yardımcısını başlatın.";

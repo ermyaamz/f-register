@@ -39,7 +39,7 @@ struct CallSimQuestion: ViewModifier {
     func body(content: Content) -> some View {
         WithPerceptionTracking {
             let req = router.simRequest
-            // Link Dots: a bottom sheet that slides up like iOS, one big carrier-coloured button per SIM.
+            // Twin: a bottom sheet that slides up like iOS, one big carrier-coloured button per SIM.
             content.sheet(isPresented: Binding(get: { req != nil }, set: { if !$0 { router.simRequest = nil } })) {
                 if let r = req {
                     CallSimSheet(number: r.number) { sub in
