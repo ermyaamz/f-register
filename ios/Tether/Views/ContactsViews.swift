@@ -48,6 +48,10 @@ struct ContactsView: View {
                         }
                     } header: { Text(sec.key).id("sec.\(sec.key)") }
                 }
+                // Room under the last contact so it scrolls clear of the tab bar (owner, 2026-12-13: it stayed under it).
+                Color.clear.frame(height: 84)
+                    .listRowSeparator(.hidden).listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    .accessibilityHidden(true)
             }
             .overlay(alignment: .trailing) {
                 if search.isEmpty && !selecting && sections.count > 1 {

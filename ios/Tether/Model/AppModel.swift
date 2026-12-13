@@ -314,9 +314,16 @@ final class AppModel {
     /// Missed calls newer than the last time Recents was looked at (a call the user declined is not missed;
     /// blocked numbers never count).
     var missedCount: Int {
-        let seen = data.recentsSeenUpTo ?? (data.recents.map(\.id).max() ?? 0)
-        return data.recents.filter { $0.type == 3 && $0.id > seen && !isBlocked($0.num) }.count
+        let recents = data.recents   // read first: views that show the badge follow the data
+        if let m = missedCache, m.rev == dataRev { return m.n }
+        let seen = data.recentsSeenUpTo ?? (recents.map(\.id).max() ?? 0)
+        let lists = blockLists
+        let n = recents.filter { $0.type == 3 && $0.id > seen && !lists.isBlocked($0.num) }.count
+        missedCache = (dataRev, n)
+        return n
     }
+    /// The tab bar asks on every redraw; the recents list can be thousands long.
+    @PerceptionIgnored private var missedCache: (rev: Int, n: Int)?
 
     func markRecentsSeen() {
         // Nothing to mark before the first calls arrive (a 0 here would defeat the first-sync marker).
@@ -1158,11 +1165,19 @@ final class AppModel {
             data.textSim = texts
         }
         persist()
+        // A one-time code (a site's login code, the card's dynamic password…) goes to the clipboard at once, ready to
+        // paste in Safari (owner, 2026-12-13: iOS's own suggestion above the keyboard showed up only sometimes).
+        let fiveMinutes = Int64(Date().addingTimeInterval(-300).timeIntervalSince1970 * 1000)
+        if let m = fresh.filter({ $0.incoming && $0.date > fiveMinutes && !isBlocked($0.addr) }).max(by: { $0.date < $1.date }),
+           let code = OTPExtractor.extract(m.body) {
+            CodeClipboard.offer(code, id: m.id)
+        }
         if notify {
             // Only texts that are still unread and recent: a reconnect must not replay old or already-read ones.
             let recent = Int64(Date().addingTimeInterval(-6 * 3600).timeIntervalSince1970 * 1000)
             for m in fresh where m.incoming && !m.read && m.date > recent && !(appActive && openThread == m.thread) && !isMuted(m.thread) && !isBlocked(m.addr) && !isSpam(m) {
-                Notifications.shared.showSms(m, from: displayName(m.addr), photo: photo(for: m.addr), sim: simName(m.sub))
+                Notifications.shared.showSms(m, from: displayName(m.addr), photo: photo(for: m.addr), sim: simName(m.sub),
+                                             codeCopied: CodeClipboard.copied(id: m.id))
             }
             Notifications.shared.updateBadge(unreadTotal + missedCount)
         }

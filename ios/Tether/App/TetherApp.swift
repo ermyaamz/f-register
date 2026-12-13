@@ -170,6 +170,7 @@ struct TetherApp: App {
                 AppModel.shared.appActive = p == .active
                 if p == .background { SettingsBackup.save() }
                 if p == .active {
+                    CodeClipboard.flush()
                     let m = AppModel.shared
                     m.calls.checkCallKit()
                     m.requestSync()

@@ -4,6 +4,34 @@ import TetherCore
 import UIKit
 import UserNotifications
 
+/// One-time codes from new texts, put on the clipboard by themselves (no tap on the notification needed).
+@MainActor enum CodeClipboard {
+    private static var pending: (code: String, id: Int64, until: Date)?
+    private static var handled = Set<Int64>()
+    private static var copiedIds = Set<Int64>()
+
+    static func offer(_ code: String, id: Int64) {
+        guard handled.insert(id).inserted else { return }
+        pending = (code, id, Date().addingTimeInterval(300))
+        flush()
+    }
+
+    static func copied(id: Int64) -> Bool { copiedIds.contains(id) }
+
+    /// Writes the waiting code. iOS may refuse a write from the background: then it is written as soon as the app comes
+    /// to the front (within 5 minutes of the text).
+    static func flush() {
+        guard let p = pending else { return }
+        guard p.until > Date() else { pending = nil; return }
+        let before = UIPasteboard.general.changeCount
+        UIPasteboard.general.string = p.code
+        if UIPasteboard.general.changeCount != before {
+            copiedIds.insert(p.id)
+            pending = nil
+        }
+    }
+}
+
 /// Local notifications for new SMS: OTP codes get a Copy button, every message gets an inline Reply.
 final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     static let shared = Notifications()
@@ -38,7 +66,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
 
     /// Shown as a communication notification, the way Messages does it: the sender's photo (or monogram)
     /// on the left, their name as the title, grouped per conversation.
-    func showSms(_ m: Sms, from name: String, photo: String? = nil, sim: String? = nil) {
+    func showSms(_ m: Sms, from name: String, photo: String? = nil, sim: String? = nil, codeCopied: Bool = false) {
         let content = UNMutableNotificationContent()
         content.title = name
         if let sim { content.subtitle = sim }   // which SIM it came in on (two SIMs only)
@@ -49,6 +77,8 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
             content.categoryIdentifier = Self.otpCategory
             content.userInfo["code"] = code
             content.interruptionLevel = .timeSensitive
+            content.subtitle = [sim, codeCopied ? String(localized: "Code \(code) copied") : String(localized: "Code \(code)")]
+                .compactMap { $0 }.joined(separator: " · ")
         } else {
             content.categoryIdentifier = Self.smsCategory
         }

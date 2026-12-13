@@ -363,6 +363,8 @@ struct KeypadView: View {
     @State private var allMatches = false
     /// How often each number was called (ranks the suggestion), counted once when the keypad opens.
     @State private var callCounts: [String: Int] = [:]
+    /// Contacts for the typed digits, looked up just after typing stops (not on every key press: typing fast stalled).
+    @State private var matches: [KeypadMatch] = []
 
     private let keys: [[(String, String)]] = [
         [("1", ""), ("2", "ABC"), ("3", "DEF")],
@@ -379,7 +381,6 @@ struct KeypadView: View {
     var body: some View { WithPerceptionTracking { bodyContent } }
 
     @ViewBuilder private var bodyContent: some View {
-        let matches = KeypadMatch.find(number, model: model, counts: callCounts)
         VStack(spacing: 0) {
             // Add contact, top right, once a number is typed (like Phone).
             HStack {
@@ -445,7 +446,13 @@ struct KeypadView: View {
                 }
             }
             .environment(\.layoutDirection, .leftToRight)
-            Spacer(minLength: 12)
+            Spacer(minLength: 34)   // owner, 2026-12-13: the keys sat too low, close to the bar
+        }
+        .task(id: number) {
+            if number.filter(\.isNumber).count < 2 { if !matches.isEmpty { matches = [] }; return }
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            if Task.isCancelled { return }
+            matches = KeypadMatch.find(number, model: model, counts: callCounts)
         }
         .onTabShown(.keypad) {
             if sub == nil { sub = model.keypadSim }
@@ -542,19 +549,15 @@ struct KeypadKey: View {
         .frame(width: size, height: size)
         .background(Circle().fill(down ? Color(white: 0.45) : Color(white: 0.125)))   // theme: ok, Phone's key grey
         .animation(down ? nil : .easeOut(duration: 0.45), value: down)
-        .contentShape(Circle())
-        .gesture(DragGesture(minimumDistance: 0)
-            .onChanged { _ in
-                guard !down else { return }
-                down = true
-                press()
-                if let hold {
-                    let w = DispatchWorkItem { hold() }
-                    holdWork = w
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: w)
-                }
+        .overlay(TouchCatcher(down: {
+            down = true
+            press()
+            if let hold {
+                let w = DispatchWorkItem { hold() }
+                holdWork = w
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: w)
             }
-            .onEnded { _ in down = false; holdWork?.cancel(); holdWork = nil })
+        }, up: { down = false; holdWork?.cancel(); holdWork = nil }))
         .accessibilityElement()
         .accessibilityLabel(Text(verbatim: digit))
         .accessibilityAddTraits(.isButton)
@@ -609,7 +612,8 @@ struct KeypadMatch: Identifiable, Hashable {
     @MainActor static func find(_ typed: String, model: AppModel, counts: [String: Int]) -> [KeypadMatch] {
         let t = typed.filter(\.isNumber)
         guard t.count >= 2, t.count == typed.count else { return [] }
-        var out: [(KeypadMatch, Int)] = []
+        // Scores only; the match itself (and its photo lookup) is made for the kept ones ("09" hits every contact).
+        var out: [(e: Entry, n: String, local: String, score: Int)] = []
         for e in index(model) {
             let nameHit = e.t9.contains { $0.hasPrefix(t) }
             for p in e.phones {
@@ -617,12 +621,14 @@ struct KeypadMatch: Identifiable, Hashable {
                 if p.local.hasPrefix(t) { score = 300 } else if p.local.contains(t) { score = 200 } else if nameHit { score = 100 }
                 guard score > 0 else { continue }
                 score += min(99, counts[p.key] ?? 0) + (e.starred ? 50 : 0)
-                out.append((KeypadMatch(id: "\(e.id)-\(p.n)", name: e.name, number: p.local, photo: e.photo ?? model.photo(for: p.n)), score))
+                out.append((e, p.n, p.local, score))
             }
         }
         var seen = Set<String>()
-        return out.sorted { $0.1 > $1.1 || ($0.1 == $1.1 && $0.0.name < $1.0.name) }
-            .map(\.0).filter { seen.insert($0.number).inserted }
+        return out.sorted { $0.score > $1.score || ($0.score == $1.score && $0.e.name < $1.e.name) }
+            .filter { seen.insert($0.local).inserted }
+            .prefix(200)
+            .map { KeypadMatch(id: "\($0.e.id)-\($0.n)", name: $0.e.name, number: $0.local, photo: $0.e.photo ?? model.photo(for: $0.n)) }
     }
 
     /// The number with the typed digits white and the rest grey, like Phone.
@@ -656,6 +662,37 @@ struct KeypadMatchList: View {
             .navigationTitle("Results")
             .navigationBarTitleDisplayMode(.inline)
         }
+    }
+}
+
+/// Touch-down and touch-up straight from UIKit, for the Keypad's keys. A SwiftUI drag gesture there waited on the
+/// window's other recognizers (the edge back swipe) and the redraw, so fast dialing stalled, then typed the digits in a
+/// burst (owner, 2026-12-13).
+struct TouchCatcher: UIViewRepresentable {
+    var down: () -> Void
+    var up: () -> Void
+
+    func makeUIView(context: Context) -> Catcher {
+        let v = Catcher()
+        v.backgroundColor = .clear
+        v.isMultipleTouchEnabled = false
+        v.down = down; v.up = up
+        return v
+    }
+    func updateUIView(_ v: Catcher, context: Context) { v.down = down; v.up = up }
+
+    final class Catcher: UIView {
+        var down: () -> Void = {}
+        var up: () -> Void = {}
+        private var active = false
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard !active else { return }
+            active = true
+            down()
+        }
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { finish() }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { finish() }
+        private func finish() { if active { active = false; up() } }
     }
 }
 
@@ -695,16 +732,12 @@ struct DeleteKey: View {
             .font(.system(size: size * 0.3))
             .foregroundStyle(pressed ? Color(white: 0.85) : Color(white: 0.55))
             .frame(width: size, height: size)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    guard !pressed else { return }
-                    pressed = true
-                    hold += 1
-                    deleteOne()
-                    repeatDelete(hold, after: 0.1, step: 0)   // owner: the wait before repeating was too long
-                }
-                .onEnded { _ in pressed = false; hold += 1 })
+            .overlay(TouchCatcher(down: {
+                pressed = true
+                hold += 1
+                deleteOne()
+                repeatDelete(hold, after: 0.1, step: 0)   // owner: the wait before repeating was too long
+            }, up: { pressed = false; hold += 1 }))
             .accessibilityElement()
             .accessibilityLabel(Text("Delete"))
             .accessibilityAddTraits(.isButton)

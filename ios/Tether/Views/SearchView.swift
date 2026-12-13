@@ -6,7 +6,7 @@ import TetherCore
 struct SearchView: View {
     @Environment(\.appModel) private var model
     @State private var query = ""
-    @State private var searching = false
+    @FocusState private var focused: Bool
 
     var body: some View { WithPerceptionTracking { bodyContent } }
 
@@ -53,22 +53,59 @@ struct SearchView: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .navigationTitle("Search")
-            .modifier(FocusedSearch(text: $query, active: $searching, prompt: Text("Contacts, calls and messages")))
+            .scrollDismissesKeyboard(.immediately)
+            // Our own field, pinned under the status bar: the system search field jumped up into the status bar with the
+            // keyboard and took its X with it (owner, 2026-12-13: the X must stay where it is).
+            .safeAreaInset(edge: .top, spacing: 0) { header }
+            .toolbar(.hidden, for: .navigationBar)
         }
         // The Search button opens the keyboard at once, like Phone's (owner, 2026-12-13: it took a second tap).
         .onTabShown(.search) { focusSoon() }
-        .onChangeCompat(of: Router.shared.tab) { t in if t != .search { searching = false } }
-        // Search has no back button: the field's X (cancel) goes back to the tab before (owner, 2026-12-13).
-        .onChangeCompat(of: searching) { on in
-            guard !on, Router.shared.tab == .search else { return }
-            query = ""
-            if Router.shared.canGoBack { Router.shared.back() } else { Router.shared.tab = .recents }
+        .onChangeCompat(of: Router.shared.tab) { t in if t != .search { focused = false } }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .medium)).foregroundStyle(.secondary)
+                TextField("Contacts, calls and messages", text: $query)
+                    .focused($focused)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                if !query.isEmpty {
+                    Button { query = "" } label: {
+                        Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("Clear"))
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 48)
+            .modifier(GlassShape(circle: false))
+            // Search has no back button: the X goes back to the tab before (owner, 2026-12-13).
+            Button { close() } label: {
+                Image(systemName: "xmark").font(.system(size: 18, weight: .semibold)).foregroundStyle(.primary)
+                    .frame(width: 48, height: 48)
+                    .modifier(GlassShape(circle: true))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Close"))
         }
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
+    }
+
+    private func close() {
+        focused = false
+        query = ""
+        if Router.shared.canGoBack { Router.shared.back() } else { Router.shared.tab = .recents }
     }
 
     private func focusSoon() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { if Router.shared.tab == .search { searching = true } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { if Router.shared.tab == .search { focused = true } }
     }
 
     private func contactRow(_ c: Contact) -> some View {
@@ -121,6 +158,18 @@ struct SearchView: View {
         if name.localizedCaseInsensitiveContains(q) { return true }
         guard digits.count >= 2, digits.count * 2 >= q.count else { return false }
         return numbers.contains { KeypadMatch.local($0).contains(digits) || PhoneNumber.digits($0).contains(digits) }
+    }
+}
+
+/// Liquid glass on iOS 26, thin material before.
+struct GlassShape: ViewModifier {
+    let circle: Bool
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            if circle { content.glassEffect(.regular.interactive(), in: Circle()) } else { content.glassEffect(.regular, in: Capsule()) }
+        } else {
+            if circle { content.background(.ultraThinMaterial, in: Circle()) } else { content.background(.ultraThinMaterial, in: Capsule()) }
+        }
     }
 }
 
