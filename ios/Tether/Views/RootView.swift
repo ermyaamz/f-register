@@ -175,7 +175,8 @@ struct EdgeBackInstaller: UIViewRepresentable {
             if t.x > 70 || speed > 600 { Task { @MainActor in Router.shared.back() } }
         }
 
-        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        // UIView already has this selector; overriding it answers as the edge pan delegate too.
+        override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard Router.shared.canGoBack, let root = window?.rootViewController else { return false }
             if root.presentedViewController != nil { return false }
             return !Self.hasPushedScreen(root)
