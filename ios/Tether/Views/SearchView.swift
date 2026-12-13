@@ -7,35 +7,45 @@ struct SearchView: View {
     @Environment(\.appModel) private var model
     @State private var query = ""
     @FocusState private var focused: Bool
+    /// Results for `results.q`, worked out just after typing pauses (not on every letter: typing fast stuttered).
+    @State private var results = Results()
+    @State private var recentSearches: [String] = RecentSearches.load()
+    @State private var keyboard: CGFloat = 0
+
+    struct Results { var q = ""; var contacts: [Contact] = []; var calls: [CallEntry] = []; var threads: [Conversation] = [] }
 
     var body: some View { WithPerceptionTracking { bodyContent } }
 
     @ViewBuilder private var bodyContent: some View {
         let q = query.trimmingCharacters(in: .whitespaces)
-        let digits = q.filter(\.isNumber)
         NavigationStack {
             List {
                 if q.isEmpty {
-                    let favs = model.data.contacts.filter(\.starred).prefix(8)
+                    let favs = model.favourites.prefix(8)
                     if !favs.isEmpty {
                         Section("Favourites") { ForEach(Array(favs)) { contactRow($0) } }
                     }
-                    let recent = uniqueCalls(model.data.recents.prefix(60)).prefix(6)
-                    if !recent.isEmpty {
-                        Section("Recent Calls") { ForEach(recent) { callRow($0) } }
+                    // The last four searches, newest first, each with its own X (owner, 2026-12-13).
+                    if !recentSearches.isEmpty {
+                        Section {
+                            ForEach(recentSearches, id: \.self) { s in recentRow(s) }
+                        } header: {
+                            HStack {
+                                Text("Recent Searches")
+                                Spacer()
+                                Button("Clear") { withAnimation { recentSearches = [] }; RecentSearches.save([]) }
+                                    .font(.subheadline).textCase(nil).buttonStyle(.borderless)
+                            }
+                        }
                     }
                 } else {
-                    let contacts = model.data.contacts.filter { match($0.name, $0.phones.map(\.n), q, digits) }.prefix(30)
-                    let calls = uniqueCalls(model.data.recents.filter { match(model.name(for: $0.num) ?? $0.name ?? "", [$0.num], q, digits) }).prefix(15)
-                    let threads = model.conversations.filter {
-                        match(model.displayName($0.address), [$0.address], q, digits) || $0.last.body.localizedCaseInsensitiveContains(q)
-                    }.prefix(20)
+                    let contacts = results.contacts, calls = results.calls, threads = results.threads
                     if !contacts.isEmpty { Section("Contacts") { ForEach(Array(contacts)) { contactRow($0) } } }
                     if !calls.isEmpty { Section("Calls") { ForEach(Array(calls)) { callRow($0) } } }
                     if !threads.isEmpty {
                         Section("Messages") {
                             ForEach(Array(threads)) { c in
-                                NavigationLink { ThreadView(thread: c.thread) } label: {
+                                NavigationLink { ThreadView(thread: c.thread).onAppear { remember(query) } } label: {
                                     HStack(spacing: 12) {
                                         Avatar(name: model.displayName(c.address), photo: model.photo(for: c.address), size: 40)
                                         VStack(alignment: .leading, spacing: 2) {
@@ -47,13 +57,16 @@ struct SearchView: View {
                             }
                         }
                     }
-                    if contacts.isEmpty && calls.isEmpty && threads.isEmpty {
+                    if results.q == q && contacts.isEmpty && calls.isEmpty && threads.isEmpty {
                         Text("No Results for “\(q)”").foregroundStyle(.secondary).frame(maxWidth: .infinity).listRowBackground(Color.clear)
                     }
                 }
             }
             .listStyle(.insetGrouped)
             .scrollDismissesKeyboard(.immediately)
+            // The page does not move for the keyboard (that pushed the status strip and the field up): the list just
+            // makes room at its end.
+            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: keyboard) }
             // Our own field, pinned under the status bar: the system search field jumped up into the status bar with the
             // keyboard and took its X with it (owner, 2026-12-13: the X must stay where it is).
             .safeAreaInset(edge: .top, spacing: 0) { header }
@@ -62,6 +75,57 @@ struct SearchView: View {
         // The Search button opens the keyboard at once, like Phone's (owner, 2026-12-13: it took a second tap).
         .onTabShown(.search) { focusSoon() }
         .onChangeCompat(of: Router.shared.tab) { t in if t != .search { focused = false } }
+        .task(id: query) {
+            let q = query.trimmingCharacters(in: .whitespaces)
+            guard !q.isEmpty else { results = Results(); return }
+            try? await Task.sleep(nanoseconds: 80_000_000)
+            if Task.isCancelled { return }
+            results = search(q)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
+            guard let end = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
+            keyboard = max(0, UIScreen.main.bounds.height - end.minY)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = 0 }
+    }
+
+    private func search(_ q: String) -> Results {
+        let digits = q.filter(\.isNumber)
+        let contacts = Array(model.data.contacts.filter { match($0.name, $0.phones.map(\.n), q, digits) }.prefix(30))
+        let calls = Array(uniqueCalls(model.data.recents.filter { match(model.name(for: $0.num) ?? $0.name ?? "", [$0.num], q, digits) }).prefix(15))
+        let threads = Array(model.conversations.filter {
+            match(model.displayName($0.address), [$0.address], q, digits) || $0.last.body.localizedCaseInsensitiveContains(q)
+        }.prefix(20))
+        return Results(q: q, contacts: contacts, calls: calls, threads: threads)
+    }
+
+    private func recentRow(_ s: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary)
+            Text(verbatim: s).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture { query = s; remember(s) }
+            Button {
+                withAnimation { recentSearches.removeAll { $0 == s } }
+                RecentSearches.save(recentSearches)
+            } label: {
+                Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
+                    .frame(width: 30, height: 30).contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(Text("Remove"))
+        }
+    }
+
+    /// Keeps a search the owner used (pressed Search, or opened / called a result).
+    private func remember(_ raw: String) {
+        let s = raw.trimmingCharacters(in: .whitespaces)
+        guard !s.isEmpty else { return }
+        var list = recentSearches.filter { $0.caseInsensitiveCompare(s) != .orderedSame }
+        list.insert(s, at: 0)
+        recentSearches = Array(list.prefix(4))
+        RecentSearches.save(recentSearches)
     }
 
     private var header: some View {
@@ -71,6 +135,7 @@ struct SearchView: View {
                 TextField("Contacts, calls and messages", text: $query)
                     .focused($focused)
                     .submitLabel(.search)
+                    .onSubmit { remember(query) }
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                 if !query.isEmpty {
@@ -109,7 +174,7 @@ struct SearchView: View {
     }
 
     private func contactRow(_ c: Contact) -> some View {
-        NavigationLink { ContactDetailView(contact: c) } label: {
+        NavigationLink { ContactDetailView(contact: c).onAppear { remember(query) } } label: {
             HStack(spacing: 12) {
                 Avatar(name: c.name, photo: c.photo, size: 40)
                 VStack(alignment: .leading, spacing: 2) {
@@ -125,7 +190,7 @@ struct SearchView: View {
     }
 
     private func callRow(_ e: CallEntry) -> some View {
-        NavigationLink { RecentInfoView(entry: e) } label: {
+        NavigationLink { RecentInfoView(entry: e).onAppear { remember(query) } } label: {
             HStack(spacing: 12) {
                 Avatar(name: model.name(for: e.num) ?? e.name ?? "", photo: model.photo(for: e.num), size: 40)
                 VStack(alignment: .leading, spacing: 2) {
@@ -144,6 +209,7 @@ struct SearchView: View {
         if let n {
             Button {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                remember(query)
                 model.call(n, rememberedFor: n)
             } label: { Label("Call", systemImage: "phone.fill") }.tint(.green)
         }
@@ -159,6 +225,13 @@ struct SearchView: View {
         guard digits.count >= 2, digits.count * 2 >= q.count else { return false }
         return numbers.contains { KeypadMatch.local($0).contains(digits) || PhoneNumber.digits($0).contains(digits) }
     }
+}
+
+/// The Search tab's last four searches, newest first.
+enum RecentSearches {
+    private static let key = "search.recent"
+    static func load() -> [String] { UserDefaults.standard.stringArray(forKey: key) ?? [] }
+    static func save(_ list: [String]) { UserDefaults.standard.set(Array(list.prefix(4)), forKey: key) }
 }
 
 /// Liquid glass on iOS 26, thin material before.

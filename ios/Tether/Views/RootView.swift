@@ -38,6 +38,9 @@ struct RootView: View {
             TabHost()
                 .safeAreaInset(edge: .bottom, spacing: 0) { LinkDotsTabBar() }
         }
+        // On Search nothing moves for the keyboard: it pushed the status strip, the field and its X up under the
+        // status bar (owner, 2026-12-13). Search makes room at the end of its list itself.
+        .ignoresSafeArea(router.tab == .search ? .keyboard : [])
         .onChangeCompat(of: router.tab) { t in if t != .link { router.lastTab = t } }
         .background(EdgeBackInstaller())
         .overlay(alignment: .bottom) {
