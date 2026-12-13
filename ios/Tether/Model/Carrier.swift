@@ -1,7 +1,7 @@
 import SwiftUI
 import TetherCore
 
-/// Twin: the Iranian carriers by name and colour (Irancell yellow, Hamrah-e Aval blue), shown wherever a SIM is.
+/// Twin: the Iranian carriers by name and colour (Irancell yellow, Hamrah-e Aval blue, Rightel pink), shown wherever a SIM is.
 enum Carrier: Equatable {
     case irancell, mci, rightel, other
 
@@ -20,7 +20,7 @@ enum Carrier: Equatable {
         let t = texts.joined(separator: " ").lowercased()
         if t.contains("irancell") || t.contains("ایرانسل") || t.contains("mtn") { self = .irancell }
         else if t.contains("mci") || t.contains("hamrah") || t.contains("همراه") || t.contains("tci") { self = .mci }
-        else if t.contains("rightel") || t.contains("رایتل") { self = .rightel }
+        else if t.contains("rightel") || t.contains("righ tel") || t.contains("رایتل") { self = .rightel }
         else { self = .other }
     }
 
@@ -28,7 +28,7 @@ enum Carrier: Equatable {
         switch self {
         case .irancell: "Irancell"
         case .mci: "Hamrah Aval"
-        case .rightel: "RighTel"
+        case .rightel: "Rightel"
         case .other: nil
         }
     }
@@ -37,7 +37,7 @@ enum Carrier: Equatable {
         switch self {
         case .irancell: Color(red: 1.0, green: 0.80, blue: 0.0)     // theme: ok, Irancell yellow
         case .mci: Color(red: 0.0, green: 0.56, blue: 1.0)          // theme: ok, Hamrah-e Aval blue
-        case .rightel: Color(red: 0.62, green: 0.28, blue: 0.95)    // theme: ok, RighTel purple
+        case .rightel: Color(red: 0.93, green: 0.0, blue: 0.55)     // theme: ok, Rightel pink (owner, 2026-12-13)
         case .other: Color(white: 0.6)
         }
     }
