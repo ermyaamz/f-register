@@ -332,10 +332,7 @@ final class CallController: NSObject {
         }
 
         if uuids[c.cid] == nil {
-            // A SIM paused in Link: it rings on the Galaxy only.
-            if c.isIncoming && c.state == "ringing" && model.isPaused(c.sub) {
-                LinkJournal.shared.add("incoming call on paused SIM \(c.sub ?? -1): not shown")
-            } else if c.isIncoming && c.state == "ringing" {
+            if c.isIncoming && c.state == "ringing" {
                 finishEndTone(reportEnd: true)   // a new call rings: the last one's busy tone stops
                 // Report to CallKit before anything else: this is what makes the iPhone ring.
                 let uuid = UUID()

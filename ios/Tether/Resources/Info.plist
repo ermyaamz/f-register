@@ -45,6 +45,15 @@
 	<string>Twin connects to your Android phone over Bluetooth to bring its calls and messages to this iPhone.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Contacts you choose on this iPhone are copied to your Android phone, and, if you turn on "Copy contacts to this iPhone", the Android phone's contacts are copied into a Twin group here.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Transfer Files sends photos, videos and files between this iPhone and your Android phone over Wi-Fi, with no internet.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Photos and videos you receive from your Android phone are saved to your library.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>The camera scans the pairing code shown on your Android phone.</string>
 	<key>NSMicrophoneUsageDescription</key>

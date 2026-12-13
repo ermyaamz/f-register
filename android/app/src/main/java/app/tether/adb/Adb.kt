@@ -258,6 +258,14 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
                 adb.shell("telecom add-or-remove-call-companion-app ${ctx.packageName} 1 2>&1")
             }.getOrElse { "companion: ${it.message}" })
             sb.append(runCatching { adb.shell("settings put global adb_enabled 1 2>&1") }.getOrElse { "adb_enabled: ${it.message}" })
+            // Transfer Files: the photos, videos and Download folder the iPhone browses (no prompt on the Android phone).
+            sb.append(runCatching {
+                val p = ctx.packageName
+                (if (Build.VERSION.SDK_INT >= 33) adb.shell("pm grant $p android.permission.READ_MEDIA_IMAGES 2>&1") +
+                    adb.shell("pm grant $p android.permission.READ_MEDIA_VIDEO 2>&1")
+                else adb.shell("pm grant $p android.permission.READ_EXTERNAL_STORAGE 2>&1")) +
+                    (if (Build.VERSION.SDK_INT >= 30) adb.shell("appops set $p MANAGE_EXTERNAL_STORAGE allow 2>&1") else "")
+            }.getOrElse { "files: ${it.message}" })
             return sb.toString()
         }
 

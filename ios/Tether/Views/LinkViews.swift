@@ -44,6 +44,15 @@ struct LinkView: View {
 
                 }
 
+                if model.isPaired {
+                    Section {
+                        NavigationLink { TransferFilesView() } label: {
+                            Label("Transfer Files", systemImage: "arrow.up.arrow.down.circle.fill")
+                        }
+                        .accessibilityIdentifier("link.transfer")
+                    }
+                }
+
                 SigningSection()
 
                 if let s = model.status {
@@ -654,7 +663,7 @@ struct PhoneLinksSection: View {
 }
 
 /// How long this build's signature still lasts (refreshed in the sideloading tool, or tools/reinstall-ios.sh for own builds).
-/// Each SIM in the Galaxy: its number, and "Disable for now" (owner, 2026-12-13).
+/// Each SIM in the Galaxy and its number (owner, 2026-12-13).
 struct MySimsSection: View {
     @Environment(\.appModel) private var model
     let sims: [SimInfo]
@@ -665,30 +674,23 @@ struct MySimsSection: View {
                 ForEach(sims) { sim in row(sim) }
             } header: {
                 Text("My SIMs")
-            } footer: {
-                Text("A disabled SIM stays on in the Galaxy, but its calls don't ring on this iPhone and its texts and missed calls don't notify you here. Android doesn't let an app switch a SIM off.")
             }
         }
     }
 
     private func row(_ sim: SimInfo) -> some View {
         let c = model.carrier(sim)
-        let paused = model.isPaused(sim.sub)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 SimMark(color: c.color, size: 18)
-                Text(verbatim: model.simTitle(sim)).font(.headline).foregroundStyle(paused ? .secondary : .primary)
+                Text(verbatim: model.simTitle(sim)).font(.headline)
                 Spacer()
-                if paused { Text("Disabled").font(.caption.weight(.semibold)).foregroundStyle(.orange) }
             }
             if let n = sim.number?.trimmingCharacters(in: .whitespaces), !n.isEmpty {
                 Text(verbatim: model.formatted(n)).font(.title3.monospacedDigit()).textSelection(.enabled)
             } else {
                 SimNumberField(sub: sim.sub, initial: model.ownNumber(sim) ?? "")
             }
-            Toggle("Disable for now", isOn: Binding(get: { model.isPaused(sim.sub) },
-                                                    set: { UISelectionFeedbackGenerator().selectionChanged(); model.setPaused(sim.sub, $0) }))
-                .tint(.orange)
         }
         .padding(.vertical, 4)
     }

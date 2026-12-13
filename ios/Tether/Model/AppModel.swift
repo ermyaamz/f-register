@@ -82,6 +82,8 @@ final class AppModel {
     @PerceptionIgnored let extensions = ExtensionRegistry(log: { LinkJournal.shared.add("ext: \($0)") })
     @PerceptionIgnored let extensionPort: LinkExtensionPort
     @PerceptionIgnored let echo = EchoExtension()
+    /// Link › Transfer Files.
+    @PerceptionIgnored let files = FilesExtension()
     /// The last result of the Debug developer row's echo test (Link tab).
     var extensionLine: String?
     @PerceptionIgnored lazy var calls = CallController(model: self)
@@ -217,7 +219,7 @@ final class AppModel {
 
     /// Add your extension here (one line), see docs/EXTENDING.md.
     private func registerExtensions() {
-        for e in [echo] as [TetherExtension] {
+        for e in [echo, files] as [TetherExtension] {
             do { try extensions.register(e) } catch { NSLog("[ext] not registered: %@", "\(error)") }
         }
         // An extension switched off after repeated failures: the Android phone learns it with a new sync.
@@ -333,13 +335,6 @@ final class AppModel {
     }
 
 
-    /// A SIM paused in Link ("Disable for now"): its calls do not ring here and its texts / missed calls do not alert.
-    func isPaused(_ sub: Int?) -> Bool { sub.map { data.pausedSims?.contains($0) == true } ?? false }
-    func setPaused(_ sub: Int, _ on: Bool) {
-        var s = Set(data.pausedSims ?? [])
-        if on { s.insert(sub) } else { s.remove(sub) }
-        data.pausedSims = s.sorted(); persist()
-    }
     /// The SIM's own number: from Android, else the one the owner typed in Link.
     func ownNumber(_ sim: SimInfo) -> String? {
         if let n = sim.number?.trimmingCharacters(in: .whitespaces), !n.isEmpty { return n }
@@ -1047,7 +1042,7 @@ final class AppModel {
                 // A call missed in the last 10 minutes that we did not know yet: notify, as Phone does.
                 let known = data.recents.map(\.id).max() ?? 0
                 let fresh = Int64(Date().addingTimeInterval(-600).timeIntervalSince1970 * 1000)
-                for c in b.items where (c.type == 3) && c.id > known && c.date > fresh && !isBlocked(c.num) && !data.recents.isEmpty && !firstCallSync && !isPaused(c.sub) {
+                for c in b.items where (c.type == 3) && c.id > known && c.date > fresh && !isBlocked(c.num) && !data.recents.isEmpty && !firstCallSync {
                     Notifications.shared.showMissedCall(c, from: c.name ?? displayName(c.num), sim: simName(c.sub))
                 }
                 var byId = Dictionary(uniqueKeysWithValues: data.recents.map { ($0.id, $0) })
@@ -1194,7 +1189,7 @@ final class AppModel {
         if notify {
             // Only texts that are still unread and recent: a reconnect must not replay old or already-read ones.
             let recent = Int64(Date().addingTimeInterval(-6 * 3600).timeIntervalSince1970 * 1000)
-            for m in fresh where m.incoming && !m.read && m.date > recent && !(appActive && openThread == m.thread) && !isMuted(m.thread) && !isBlocked(m.addr) && !isSpam(m) && !isPaused(m.sub) {
+            for m in fresh where m.incoming && !m.read && m.date > recent && !(appActive && openThread == m.thread) && !isMuted(m.thread) && !isBlocked(m.addr) && !isSpam(m) {
                 Notifications.shared.showSms(m, from: displayName(m.addr), photo: photo(for: m.addr), sim: simName(m.sub),
                                              codeCopied: CodeClipboard.copied(id: m.id))
             }
