@@ -329,8 +329,19 @@ object HelperMain {
                         val req = Frames.json(payload)
                         Thread({
                             val err = Net.request(req)
-                            if (req.has("what")) Thread.sleep(1500)
-                            info(JSONObject().put("net", Net.state().apply { err?.let { put("err", it) } }))
+                            val what = req.optString("what")
+                            // Owner, 2026-12-13: switches felt slow. Answer as soon as the phone shows the new state,
+                            // not after a fixed 1.5 s: data already waits inside Net.set; hotspot and Bluetooth
+                            // tethering are read back until they match (up to 4 s); the rest keeps a short settle.
+                            var st = Net.state()
+                            if (err == null && (what == "hotspot" || what == "bt")) {
+                                val want = req.optBoolean("on")
+                                val end = System.currentTimeMillis() + 4000
+                                while (st.optBoolean(what) != want && System.currentTimeMillis() < end) { Thread.sleep(100); st = Net.state() }
+                            } else if (err == null && what.isNotEmpty() && what != "data" && what != "airplane") {
+                                Thread.sleep(700); st = Net.state()
+                            }
+                            info(JSONObject().put("net", st.apply { err?.let { put("err", it) } }))
                         }, "net").start()
                     }
                     F.QUIT -> return true

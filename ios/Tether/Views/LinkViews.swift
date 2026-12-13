@@ -194,7 +194,7 @@ struct LinkView: View {
                 }
             }
             .navigationDestination(isPresented: $reporting) { ProblemReportView() }
-            .onAppear { model.refreshNet() }
+            .onTabShown(.link) { model.refreshNet() }
             .onChangeCompat(of: model.linkState.isConnected) { up in if up { model.refreshNet() } }
             // Full screen: nothing of the Link tab shows around or behind the camera.
             .fullScreenCover(isPresented: $scanning) {

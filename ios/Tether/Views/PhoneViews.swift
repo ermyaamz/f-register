@@ -127,7 +127,7 @@ struct RecentsView: View {
             .accessibilityIdentifier("recents.list")
             .scrollDismissesKeyboard(.immediately)
             .refreshable { model.requestSync() }
-            .onAppear { model.markRecentsSeen() }
+            .onTabShown(.recents) { model.markRecentsSeen() }
             // Seen only while the user can see it: a call missed in the background keeps its badge.
             .onChangeCompat(of: model.data.recents.first?.id) { _ in if Router.shared.tab == .recents && model.appActive { model.markRecentsSeen() } }
             .onChangeCompat(of: model.appActive) { on in if on && Router.shared.tab == .recents { model.markRecentsSeen() } }
@@ -447,7 +447,7 @@ struct KeypadView: View {
             .environment(\.layoutDirection, .leftToRight)
             Spacer(minLength: 12)
         }
-        .onAppear {
+        .onTabShown(.keypad) {
             if sub == nil { sub = model.keypadSim }
             var c: [String: Int] = [:]
             for e in model.data.recents.prefix(2000) { c[PhoneNumber.matchKey(e.num), default: 0] += 1 }
@@ -585,21 +585,39 @@ struct KeypadMatch: Identifiable, Hashable {
         return d
     }
 
+    /// Each contact's name, T9 words and local numbers, worked out once per contact list (not on every key press:
+    /// holding delete re-ran this for every contact each step, owner 2026-12-13 "delete is slow").
+    struct Entry { let id: Int64; let name: String; let t9: [String]; let phones: [(n: String, local: String, key: String)]; let photo: String?; let starred: Bool }
+    @MainActor private static var cache: (key: String, entries: [Entry])?
+
+    @MainActor static func index(_ model: AppModel) -> [Entry] {
+        let contacts = model.data.contacts
+        let key = "\(model.data.contactsVersion)|\(contacts.count)|\(contacts.first?.id ?? 0)|\(contacts.last?.id ?? 0)"
+        if let c = cache, c.key == key { return c.entries }
+        let entries = contacts.map { c -> Entry in
+            let name = model.name(for: c.phones.first?.n ?? "") ?? c.name
+            let words = name.lowercased().split(separator: " ")
+                .filter { w in w.allSatisfy { Self.t9[$0] != nil } }
+                .map { w in String(w.compactMap { Self.t9[$0] }) }
+            return Entry(id: c.id, name: name, t9: words, phones: c.phones.map { ($0.n, local($0.n), PhoneNumber.matchKey($0.n)) },
+                         photo: c.photo, starred: c.starred)
+        }
+        cache = (key, entries)
+        return entries
+    }
+
     @MainActor static func find(_ typed: String, model: AppModel, counts: [String: Int]) -> [KeypadMatch] {
         let t = typed.filter(\.isNumber)
         guard t.count >= 2, t.count == typed.count else { return [] }
         var out: [(KeypadMatch, Int)] = []
-        for c in model.data.contacts {
-            let name = model.name(for: c.phones.first?.n ?? "") ?? c.name
-            let words = name.lowercased().split(separator: " ")
-            let nameHit = words.contains { w in String(w.compactMap { t9[$0] }).hasPrefix(t) && w.allSatisfy { t9[$0] != nil } }
-            for p in c.phones {
-                let l = local(p.n)
+        for e in index(model) {
+            let nameHit = e.t9.contains { $0.hasPrefix(t) }
+            for p in e.phones {
                 var score = 0
-                if l.hasPrefix(t) { score = 300 } else if l.contains(t) { score = 200 } else if nameHit { score = 100 }
+                if p.local.hasPrefix(t) { score = 300 } else if p.local.contains(t) { score = 200 } else if nameHit { score = 100 }
                 guard score > 0 else { continue }
-                score += min(99, counts[PhoneNumber.matchKey(p.n)] ?? 0) + (c.starred ? 50 : 0)
-                out.append((KeypadMatch(id: "\(c.id)-\(p.n)", name: name, number: l, photo: c.photo ?? model.photo(for: p.n)), score))
+                score += min(99, counts[p.key] ?? 0) + (e.starred ? 50 : 0)
+                out.append((KeypadMatch(id: "\(e.id)-\(p.n)", name: e.name, number: p.local, photo: e.photo ?? model.photo(for: p.n)), score))
             }
         }
         var seen = Set<String>()
@@ -684,7 +702,7 @@ struct DeleteKey: View {
                     pressed = true
                     hold += 1
                     deleteOne()
-                    repeatDelete(hold, after: 0.12, step: 0)   // owner: the wait before repeating was too long
+                    repeatDelete(hold, after: 0.1, step: 0)   // owner: the wait before repeating was too long
                 }
                 .onEnded { _ in pressed = false; hold += 1 })
             .accessibilityElement()
@@ -706,7 +724,7 @@ struct DeleteKey: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             guard id == hold, pressed, !number.isEmpty else { return }
             deleteOne()
-            repeatDelete(id, after: step < 2 ? 0.06 : 0.035, step: step + 1)   // owner: holding was too slow
+            repeatDelete(id, after: step < 1 ? 0.05 : 0.03, step: step + 1)   // owner: holding was too slow
         }
     }
 }

@@ -57,12 +57,18 @@ struct SearchView: View {
             .modifier(FocusedSearch(text: $query, active: $searching, prompt: Text("Contacts, calls and messages")))
         }
         // The Search button opens the keyboard at once, like Phone's (owner, 2026-12-13: it took a second tap).
-        .onAppear { focusSoon() }
-        .onChange(of: Router.shared.tab) { t in if t == .search { focusSoon() } }
+        .onTabShown(.search) { focusSoon() }
+        .onChangeCompat(of: Router.shared.tab) { t in if t != .search { searching = false } }
+        // Search has no back button: the field's X (cancel) goes back to the tab before (owner, 2026-12-13).
+        .onChangeCompat(of: searching) { on in
+            guard !on, Router.shared.tab == .search else { return }
+            query = ""
+            if Router.shared.canGoBack { Router.shared.back() } else { Router.shared.tab = .recents }
+        }
     }
 
     private func focusSoon() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { searching = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { if Router.shared.tab == .search { searching = true } }
     }
 
     private func contactRow(_ c: Contact) -> some View {

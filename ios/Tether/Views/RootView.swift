@@ -32,17 +32,11 @@ struct RootView: View {
             ReturnToCallBanner()
             RemoteCallBanner()
             if model.isPaired || router.tab != .link { StatusStrip() }
-            // Six tabs in one row, no "More" (owner 2026-12-13). The system bar on iPhone holds only five, so it is
-            // hidden and LinkDotsTabBar draws all six.
-            TabView(selection: $router.tab) {
-                RecentsView().toolbar(.hidden, for: .tabBar).tag(Router.Tab.recents)
-                ContactsView().toolbar(.hidden, for: .tabBar).tag(Router.Tab.contacts)
-                KeypadView().toolbar(.hidden, for: .tabBar).tag(Router.Tab.keypad)
-                MessagesView().toolbar(.hidden, for: .tabBar).tag(Router.Tab.messages)
-                LinkView().toolbar(.hidden, for: .tabBar).tag(Router.Tab.link)
-                SearchView().toolbar(.hidden, for: .tabBar).tag(Router.Tab.search)
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) { LinkDotsTabBar() }
+            // Six tabs in one row, no "More" (owner 2026-12-13). A system TabView with six pages still wraps the
+            // fifth and sixth in its hidden "More" navigation (an empty black "More" page, a stray back button, and
+            // pages that ignore the bar's inset), so the pages live in our own container and LinkDotsTabBar draws all six.
+            TabHost()
+                .safeAreaInset(edge: .bottom, spacing: 0) { LinkDotsTabBar() }
         }
         .onChangeCompat(of: router.tab) { t in if t != .link { router.lastTab = t } }
         .background(EdgeBackInstaller())
@@ -636,5 +630,52 @@ extension View {
                 Button("Done") { hideKeyboard() }.fontWeight(.semibold)
             }
         }
+    }
+}
+
+/// The six tab pages. Each is made the first time it is shown and then kept (its scroll position and open screens
+/// stay, as in a TabView); only the current one is visible and touchable.
+struct TabHost: View {
+    @State private var opened: Set<Router.Tab> = [Router.shared.tab]
+
+    var body: some View { WithPerceptionTracking { bodyContent } }
+
+    @ViewBuilder private var bodyContent: some View {
+        let current = Router.shared.tab
+        ZStack {
+            ForEach(Router.Tab.allCases, id: \.self) { t in
+                if t == current || opened.contains(t) {
+                    page(t)
+                        .opacity(t == current ? 1 : 0)
+                        .allowsHitTesting(t == current)
+                        .accessibilityHidden(t != current)
+                        .zIndex(t == current ? 1 : 0)
+                }
+            }
+        }
+        .onChangeCompat(of: current) { t in
+            opened.insert(t)
+            // A page that goes to the back stays in the window, so its text field would keep the keyboard up.
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
+    }
+
+    @ViewBuilder private func page(_ t: Router.Tab) -> some View {
+        switch t {
+        case .recents: RecentsView()
+        case .contacts: ContactsView()
+        case .keypad: KeypadView()
+        case .messages: MessagesView()
+        case .link: LinkView()
+        case .search: SearchView()
+        }
+    }
+}
+
+extension View {
+    /// Runs [action] each time [tab] comes to the front (a kept page gets onAppear only once).
+    func onTabShown(_ tab: Router.Tab, _ action: @escaping () -> Void) -> some View {
+        onAppear { if Router.shared.tab == tab { action() } }
+            .onChangeCompat(of: Router.shared.tab) { t in if t == tab { action() } }
     }
 }

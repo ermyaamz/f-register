@@ -60,7 +60,7 @@ final class Router {
     }
     var openThread: Int64?
 
-    enum Tab: Hashable { case recents, contacts, keypad, messages, link, search }
+    enum Tab: Hashable, CaseIterable { case recents, contacts, keypad, messages, link, search }
     /// The tab under the Link sheet (iOS 18+: Link is a sheet opened from the status strip, not a tab).
     var lastTab: Tab = .recents
 
