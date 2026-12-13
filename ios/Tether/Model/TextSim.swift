@@ -47,6 +47,6 @@ extension AppModel {
         let conversation = key.isEmpty ? nil
             : (data.textSim?[key] ?? data.threadSim[key] ?? TextSim.lastIncoming(data.sms, address: address))
         return TextSim.resolve(conversation: conversation, setting: TextSim.saved,
-                               phoneDefault: status?.defaultSub, sims: sims.map(\.sub))
+                               phoneDefault: defaultSub, sims: sims.map(\.sub))
     }
 }

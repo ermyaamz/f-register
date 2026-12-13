@@ -6,6 +6,7 @@ import TetherCore
 struct SearchView: View {
     @Environment(\.appModel) private var model
     @State private var query = ""
+    @State private var searching = false
 
     var body: some View { WithPerceptionTracking { bodyContent } }
 
@@ -53,8 +54,15 @@ struct SearchView: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Search")
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Contacts, calls and messages"))
+            .modifier(FocusedSearch(text: $query, active: $searching, prompt: Text("Contacts, calls and messages")))
         }
+        // The Search button opens the keyboard at once, like Phone's (owner, 2026-12-13: it took a second tap).
+        .onAppear { focusSoon() }
+        .onChange(of: Router.shared.tab) { t in if t == .search { focusSoon() } }
+    }
+
+    private func focusSoon() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { searching = true }
     }
 
     private func contactRow(_ c: Contact) -> some View {
@@ -107,6 +115,21 @@ struct SearchView: View {
         if name.localizedCaseInsensitiveContains(q) { return true }
         guard digits.count >= 2, digits.count * 2 >= q.count else { return false }
         return numbers.contains { KeypadMatch.local($0).contains(digits) || PhoneNumber.digits($0).contains(digits) }
+    }
+}
+
+/// A search field that can be opened from code (iOS 17+), so the Search tab starts with the keyboard up.
+struct FocusedSearch: ViewModifier {
+    @Binding var text: String
+    @Binding var active: Bool
+    let prompt: Text
+
+    func body(content: Content) -> some View {
+        if #available(iOS 17, *) {
+            content.searchable(text: $text, isPresented: $active, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
+        } else {
+            content.searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
+        }
     }
 }
 

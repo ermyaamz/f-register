@@ -85,11 +85,11 @@ extension AppModel {
     /// the SIM a text came in on moves the conversation's texts (TextSim), never its calls.
     func callSim(rememberedFor address: String?) -> CallSimDecision {
         let remembered = address.flatMap { data.threadSim[PhoneNumber.matchKey($0)] }
-        return CallSim.decide(.saved, remembered: remembered, phoneDefault: status?.defaultSub, sims: sims.map(\.sub))
+        return CallSim.decide(.saved, remembered: remembered, phoneDefault: defaultSub, sims: sims.map(\.sub))
     }
 
     /// The SIM the Keypad starts on.
-    var keypadSim: Int? { CallSim.keypadStart(.saved, phoneDefault: status?.defaultSub, sims: sims.map(\.sub)) }
+    var keypadSim: Int? { CallSim.keypadStart(.saved, phoneDefault: defaultSub, sims: sims.map(\.sub)) }
 
     /// A SIM as the setting and the dialog name it: "SIM 1 · Personal".
     func simLabel(_ sim: SimInfo) -> String {

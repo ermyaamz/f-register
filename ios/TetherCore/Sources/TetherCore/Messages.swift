@@ -170,6 +170,8 @@ public struct SimInfo: Codable, Equatable, Hashable, Sendable, Identifiable {
     public var roaming: Bool?
     /// The SIM's country, lowercase ISO 3166 ("ir"); national numbers are grouped by it. Older Android apps omit it.
     public var country: String?
+    /// The SIM's own operator code (MCC+MNC, "43235"): which carrier it is, whatever the SIM was named or roams on.
+    public var mccmnc: String?
     public var id: Int { sub }
     public var hasService: Bool { service == nil || service == "in" }
 

@@ -33,24 +33,17 @@ struct RootView: View {
             RemoteCallBanner()
             if model.isPaired || router.tab != .link { StatusStrip() }
             if #available(iOS 18, *) {
-                // Like Phone on iOS 26: Calls, Contacts, Keypad (+ Messages) and a separate Search button. Link is a sheet
-                // opened by tapping the status strip.
-                TabView(selection: Binding(get: { router.tab == .link ? router.lastTab : router.tab },
-                                           set: { router.tab = $0; router.lastTab = $0 })) {
+                // Like Phone on iOS 26: Calls, Contacts, Keypad, Messages, Link and a separate Search button (Link is a
+                // tab again so its settings are easy to find, owner 2026-12-13).
+                TabView(selection: $router.tab) {
                     Tab("Calls", systemImage: "clock.fill", value: Router.Tab.recents) { RecentsView() }
                         .badge(model.missedCount)
                     Tab("Contacts", systemImage: "person.crop.circle.fill", value: Router.Tab.contacts) { ContactsView() }
                     Tab("Keypad", systemImage: "circle.grid.3x3.fill", value: Router.Tab.keypad) { KeypadView() }
                     Tab("Messages", systemImage: "message.fill", value: Router.Tab.messages) { MessagesView() }
                         .badge(model.unreadTotal)
+                    Tab("Link", systemImage: "link", value: Router.Tab.link) { LinkView() }
                     Tab(value: Router.Tab.search, role: .search) { SearchView() }
-                }
-                .sheet(isPresented: Binding(get: { router.tab == .link }, set: { if !$0 && router.tab == .link { router.tab = router.lastTab } })) {
-                    LinkView(inSheet: true)
-                        .environment(\.appModel, AppModel.shared).environment(\.router, Router.shared)
-                        .interactiveDismissDisabled(!model.isPaired)
-                        .preferredColorScheme(.dark)
-                        .tint(Color("AccentColor"))
                 }
             } else {
                 TabView(selection: $router.tab) {
@@ -75,6 +68,7 @@ struct RootView: View {
             }
         }
         .onChangeCompat(of: router.tab) { t in if t != .link { router.lastTab = t } }
+        .background(EdgeBackInstaller())
         .overlay(alignment: .bottom) {
             if let err = model.lastError {
                 Text(err)
@@ -153,6 +147,51 @@ struct RootView: View {
 }
 
 /// A call whose audio is on the other device (answered or dialed there): one tap moves it here.
+/// A swipe in from the left edge goes back to the tab before, like Safari's back swipe (owner, 2026-12-13: after
+/// Search there was no way back). It stays out of the way of a pushed screen's own back swipe and of sheets.
+struct EdgeBackInstaller: UIViewRepresentable {
+    func makeUIView(context: Context) -> Host { Host() }
+    func updateUIView(_ uiView: Host, context: Context) {}
+
+    final class Host: UIView, UIGestureRecognizerDelegate {
+        private weak var pan: UIScreenEdgePanGestureRecognizer?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard let window, pan == nil else { return }
+            if window.gestureRecognizers?.contains(where: { $0.name == "fregister.edgeBack" }) == true { return }
+            let g = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(swiped(_:)))
+            g.edges = .left
+            g.name = "fregister.edgeBack"
+            g.delegate = self
+            g.cancelsTouchesInView = false
+            window.addGestureRecognizer(g)
+            pan = g
+        }
+
+        @objc private func swiped(_ g: UIScreenEdgePanGestureRecognizer) {
+            guard g.state == .ended, let v = g.view else { return }
+            let t = g.translation(in: v), speed = g.velocity(in: v).x
+            if t.x > 70 || speed > 600 { Task { @MainActor in Router.shared.back() } }
+        }
+
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard Router.shared.canGoBack, let root = window?.rootViewController else { return false }
+            if root.presentedViewController != nil { return false }
+            return !Self.hasPushedScreen(root)
+        }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+        /// A visible navigation stack with a screen pushed: its own back swipe wins.
+        private static func hasPushedScreen(_ vc: UIViewController) -> Bool {
+            if let nav = vc as? UINavigationController, nav.viewIfLoaded?.window != nil, nav.viewControllers.count > 1 { return true }
+            if let tabs = vc as? UITabBarController, let sel = tabs.selectedViewController { return hasPushedScreen(sel) }
+            return vc.children.contains { $0.viewIfLoaded?.window != nil && hasPushedScreen($0) }
+        }
+    }
+}
+
 struct RemoteCallBanner: View {
     @Environment(\.appModel) private var model
 
@@ -302,6 +341,18 @@ struct SignalBars: View {
     }
 }
 
+/// Contact photos decoded once: rows used to decode the base64 photo on every redraw.
+enum PhotoCache {
+    private static let cache: NSCache<NSString, UIImage> = { let c = NSCache<NSString, UIImage>(); c.countLimit = 400; return c }()
+    static func image(_ base64: String) -> UIImage? {
+        let key = base64 as NSString
+        if let i = cache.object(forKey: key) { return i }
+        guard let d = Data(base64Encoded: base64), let i = UIImage(data: d) else { return nil }
+        cache.setObject(i, forKey: key)
+        return i
+    }
+}
+
 struct Avatar: View {
     let name: String
     var photo: String? = nil
@@ -309,7 +360,7 @@ struct Avatar: View {
 
     var body: some View {
         Group {
-            if let photo, let data = Data(base64Encoded: photo), let img = UIImage(data: data) {
+            if let photo, let img = PhotoCache.image(photo) {
                 Image(uiImage: img).resizable().scaledToFill()
             } else {
                 ZStack {
@@ -363,7 +414,7 @@ struct SimPicker: View {
 
     var body: some View { WithPerceptionTracking { bodyContent } }
 
-    /// F register: both SIMs side by side (carrier name and colour); the one not chosen is dimmed. No menu.
+    /// Link Dots: both SIMs side by side (carrier name and colour); the one not chosen is dimmed. No menu.
     @ViewBuilder private var bodyContent: some View {
         if model.sims.count > 1 {
             HStack(spacing: 8) {

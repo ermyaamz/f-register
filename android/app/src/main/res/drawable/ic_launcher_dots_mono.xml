@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Link Dots themed (monochrome) icon: two dots and their link, inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="3.4" android:strokeLineCap="round"
+        android:fillColor="#00000000" android:pathData="M39.5,59 Q54,31.5 68.5,59" />
+    <path android:fillColor="#FFFFFF" android:pathData="M39.5,59m-8.7,0a8.7,8.7 0,1 1,17.4 0a8.7,8.7 0,1 1,-17.4 0" />
+    <path android:fillColor="#FFFFFF" android:pathData="M68.5,59m-8.7,0a8.7,8.7 0,1 1,17.4 0a8.7,8.7 0,1 1,-17.4 0" />
+</vector>

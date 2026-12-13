@@ -8,7 +8,7 @@ struct RecentsView: View {
     @State private var missedOnly = false
     @State private var search = ""
     @State private var clearing = false
-    /// F register: a tapped entry opens its actions under it (Info, Message, a call on each SIM) instead of calling.
+    /// Link Dots: a tapped entry opens its actions under it (Info, Message, a call on each SIM) instead of calling.
     @State private var expanded: Int64?
     @State private var info: CallEntry?
     @State private var editMode: EditMode = .inactive
@@ -34,14 +34,15 @@ struct RecentsView: View {
 
     private func toggle(_ e: CallEntry) {
         UISelectionFeedbackGenerator().selectionChanged()
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { expanded = expanded == e.id ? nil : e.id }
+        // No spring and no slide: the row grew with a bounce and its buttons dropped in from above (owner, 2026-12-13).
+        withAnimation(.easeOut(duration: 0.18)) { expanded = expanded == e.id ? nil : e.id }
     }
 
     var body: some View { WithPerceptionTracking { bodyContent } }
 
     @ViewBuilder private func row(_ e: CallEntry) -> some View {
         VStack(spacing: 10) {
-            // F register: iOS 26 Calls row: avatar, name, "↗ Irancell · 2:31", time, round call button.
+            // Link Dots: iOS 26 Calls row: avatar, name, "↗ Irancell · 2:31", time, round call button.
             HStack(spacing: 12) {
                 Avatar(name: model.name(for: e.num) ?? e.name ?? "", photo: model.photo(for: e.num), size: 45)
                 VStack(alignment: .leading, spacing: 2) {
@@ -93,7 +94,7 @@ struct RecentsView: View {
                             .disabled(!model.linkState.isConnected)
                     }
                 }
-                .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .top)), removal: .opacity))
+                .transition(.opacity)
             }
         }
     }
@@ -105,7 +106,7 @@ struct RecentsView: View {
                     row(e)
                         .tag(e.id)
                         .accessibilityIdentifier("recent.\(e.id)")
-                        // F register: swipe left or right calls (by Link › SIM for calls).
+                        // Link Dots: swipe left or right calls (by Link › SIM for calls).
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button { callBack(e) } label: { Label("Call", systemImage: "phone.fill") }.tint(.green)
                         }
@@ -316,7 +317,7 @@ struct RecentInfoView: View {
 struct CallHistorySection: View {
     @Environment(\.appModel) private var model
     let history: [CallEntry]
-    /// F register: like Phone's Info, a few calls only; the rest on request.
+    /// Link Dots: like Phone's Info, a few calls only; the rest on request.
     @State private var all = false
 
     var body: some View { WithPerceptionTracking { bodyContent } }
@@ -681,7 +682,7 @@ struct DeleteKey: View {
                     pressed = true
                     hold += 1
                     deleteOne()
-                    repeatDelete(hold, after: 0.45, step: 0)
+                    repeatDelete(hold, after: 0.3, step: 0)
                 }
                 .onEnded { _ in pressed = false; hold += 1 })
             .accessibilityElement()
@@ -703,7 +704,7 @@ struct DeleteKey: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             guard id == hold, pressed, !number.isEmpty else { return }
             deleteOne()
-            repeatDelete(id, after: step < 4 ? 0.1 : 0.05, step: step + 1)
+            repeatDelete(id, after: step < 3 ? 0.07 : 0.035, step: step + 1)   // owner: holding was too slow
         }
     }
 }

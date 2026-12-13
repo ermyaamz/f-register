@@ -35,7 +35,25 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 @MainActor @Perceptible
 final class Router {
     static let shared = Router()
-    var tab: Tab = .messages
+    var tab: Tab = .messages {
+        didSet {
+            guard tab != oldValue else { return }
+            if goingBack { goingBack = false; return }
+            history.removeAll { $0 == tab }
+            history.append(oldValue)
+            if history.count > 12 { history.removeFirst() }
+        }
+    }
+    /// Tabs visited before, for the left-edge back swipe.
+    @PerceptionIgnored private var history: [Tab] = []
+    @PerceptionIgnored private var goingBack = false
+    var canGoBack: Bool { !history.isEmpty }
+
+    func back() {
+        guard let t = history.popLast() else { return }
+        goingBack = true
+        tab = t
+    }
     var openThread: Int64?
 
     enum Tab: Hashable { case recents, contacts, keypad, messages, link, search }

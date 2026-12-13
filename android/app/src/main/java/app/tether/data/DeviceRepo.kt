@@ -244,7 +244,10 @@ class SimRepo(private val ctx: Context) {
             val t = tm.createForSubscriptionId(info.subscriptionId)
             JSONObject().put("slot", info.simSlotIndex).put("sub", info.subscriptionId)
                 .put("name", info.displayName?.toString() ?: "SIM ${info.simSlotIndex + 1}")
-                .put("carrier", t.networkOperatorName?.takeIf { it.isNotBlank() } ?: info.carrierName?.toString() ?: "")
+                // The SIM's own operator (not the network it roams on): the iPhone names and colours it by this.
+                .put("carrier", t.simOperatorName?.takeIf { it.isNotBlank() } ?: info.carrierName?.toString()
+                    ?: t.networkOperatorName ?: "")
+                .apply { t.simOperator?.takeIf { it.length >= 5 }?.let { put("mccmnc", it) } }
                 .apply { country(t)?.let { put("country", it) } }
                 .put("signal", live[info.subscriptionId]?.level ?: (if (Build.VERSION.SDK_INT >= 28) t.signalStrength?.level else null) ?: 0)
                 .apply { live[info.subscriptionId]?.let { l ->

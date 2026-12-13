@@ -30,6 +30,7 @@ struct ContactsView: View {
     var body: some View { WithPerceptionTracking { bodyContent } }
 
     @ViewBuilder private var bodyContent: some View {
+        let sections = self.sections
         NavigationStack {
           ScrollViewReader { proxy in
             List(selection: selecting ? $selection : nil) {
@@ -39,7 +40,7 @@ struct ContactsView: View {
                         ForEach(model.favourites) { c in FavouriteRow(contact: c) }
                     }
                 }
-                // F register: A, B, C… sections like the iPhone's Contacts.
+                // Link Dots: A, B, C… sections like the iPhone's Contacts.
                 ForEach(sections, id: \.key) { sec in
                     Section {
                         ForEach(sec.contacts) { c in
@@ -50,7 +51,11 @@ struct ContactsView: View {
             }
             .overlay(alignment: .trailing) {
                 if search.isEmpty && !selecting && sections.count > 1 {
-                    SectionIndex(keys: sections.map(\.key)) { key in proxy.scrollTo("sec.\(key)", anchor: .top) }
+                    // Like the iPhone: always A–Z and #; a letter with no contacts goes to the next one there is, # to the
+                    // Persian names and then the ones starting with a digit or symbol (owner, 2026-12-13).
+                    SectionIndex(keys: ContactsView.indexKeys) { key in
+                        if let k = ContactsView.target(for: key, in: sections.map(\.key)) { proxy.scrollTo("sec.\(k)", anchor: .top) }
+                    }
                 }
             }
           }
@@ -114,25 +119,50 @@ struct ContactsView: View {
         }
     }
 
-    /// Contacts grouped by first letter: # (numbers, symbols, emoji) first, then A–Z, then other alphabets (Persian…).
-    private var sections: [(key: String, contacts: [Contact])] {
-        let groups = Dictionary(grouping: filtered) { ContactsView.sectionKey($0.name) }
-        return groups.keys.sorted(by: ContactsView.keyOrder).map { k in
-            (key: k, contacts: groups[k]!.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending })
+    typealias ContactSection = (key: String, contacts: [Contact])
+    /// The unfiltered sections, grouped once per change of the contacts (they were grouped and sorted three times per redraw).
+    @MainActor private static var cache: (rev: Int, list: [ContactSection])?
+
+    /// Contacts grouped like the iPhone's: A–Z, then the Persian names (ف, sorted the Persian way), then # (digits,
+    /// symbols, emoji) last.
+    private var sections: [ContactSection] {
+        let contacts = filtered
+        if search.isEmpty, let c = ContactsView.cache, c.rev == model.dataRev { return c.list }
+        let groups = Dictionary(grouping: contacts) { ContactsView.sectionKey($0.name) }
+        let fa = Locale(identifier: "fa")
+        let list = groups.keys.sorted(by: ContactsView.keyOrder).map { k -> ContactSection in
+            let sorted = groups[k]!.sorted { a, b in
+                k == ContactsView.persianKey
+                    ? a.name.compare(b.name, options: [.caseInsensitive], range: nil, locale: fa) == .orderedAscending
+                    : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+            }
+            return (key: k, contacts: sorted)
         }
+        if search.isEmpty { ContactsView.cache = (model.dataRev, list) }
+        return list
     }
+
+    static let persianKey = "ف"
+    static let indexKeys: [String] = (65...90).compactMap { UnicodeScalar($0).map { String($0) } } + ["#"]
 
     static func sectionKey(_ name: String) -> String {
         guard let ch = name.trimmingCharacters(in: .whitespaces).first else { return "#" }
-        let s = String(ch).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current).uppercased()
-        return ch.isLetter ? s : "#"
+        guard ch.isLetter else { return "#" }
+        let s = String(ch).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en")).uppercased()
+        if s.count == 1, let u = s.unicodeScalars.first, u.value >= 65, u.value <= 90 { return s }
+        return persianKey   // Persian (and any other alphabet)
     }
 
     static func keyOrder(_ a: String, _ b: String) -> Bool {
-        // F register: "#" on top: names that start with a symbol or emoji are put there on purpose.
-        func rank(_ k: String) -> Int { k == "#" ? 0 : (k.unicodeScalars.first.map { $0.isASCII } ?? false) ? 1 : 2 }
+        func rank(_ k: String) -> Int { k == "#" ? 2 : k == persianKey ? 1 : 0 }
         let ra = rank(a), rb = rank(b)
-        return ra != rb ? ra < rb : a.localizedCompare(b) == .orderedAscending
+        return ra != rb ? ra < rb : a < b
+    }
+
+    /// The section an index letter goes to: that letter, else the next one there is (# goes to ف, then #).
+    static func target(for key: String, in keys: [String]) -> String? {
+        if key == "#" { return keys.first { $0 == persianKey || $0 == "#" } ?? keys.last }
+        return keys.first { !keyOrder($0, key) } ?? keys.last
     }
 
     private var filtered: [Contact] {
@@ -631,7 +661,7 @@ struct PosterAvatar: View {
 
     var body: some View {
         Group {
-            if let photo, let data = Data(base64Encoded: photo), let img = UIImage(data: data) {
+            if let photo, let img = PhotoCache.image(photo) {
                 Image(uiImage: img).resizable().scaledToFill()
             } else {
                 ZStack {

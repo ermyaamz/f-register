@@ -39,7 +39,7 @@ import TetherCore
     }
 }
 
-/// The owner's own iPhone contact for a number (never one of F register's copies): its extra details win over the
+/// The owner's own iPhone contact for a number (never one of Link Dots's copies): its extra details win over the
 /// Android contact's, like the same person saved on both phones.
 enum IPhoneCard {
     static let keys: [CNKeyDescriptor] = [

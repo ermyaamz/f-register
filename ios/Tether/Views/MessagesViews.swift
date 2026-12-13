@@ -39,14 +39,14 @@ struct MessagesView: View {
     }
     private var visibleConversations: [Conversation] {
         _ = (spamRaw, notSpamRaw)
-        let written = model.writtenThreads
+        let spam = model.spamThreads
         let all = model.conversations
         switch filter {
-        case .spam: return all.filter { model.isSpam($0, written: written) }
-        case .unread: return all.filter { $0.unread > 0 && !model.isSpam($0, written: written) }
+        case .spam: return all.filter { spam.contains($0.thread) }
+        case .unread: return all.filter { $0.unread > 0 && !spam.contains($0.thread) }
         case .all:
             let pins = showPins ? Set(pinned) : []
-            return all.filter { !pins.contains($0.thread) && !model.isSpam($0, written: written) }
+            return all.filter { !pins.contains($0.thread) && !spam.contains($0.thread) }
         }
     }
     /// Only conversations that are still on screen are acted on: one deleted or filtered out meanwhile is not.
@@ -479,7 +479,7 @@ struct ThreadView: View {
                                 picked.formSymmetricDifference([r.message.id])
                             })
                             .padding(.bottom, r.tail ? 8 : 2)
-                            // F register: a new text pops in softly from below, as in Messages.
+                            // Link Dots: a new text pops in softly from below, as in Messages.
                             .transition(.scale(scale: 0.9, anchor: .bottom).combined(with: .opacity))
                             .id(r.message.id)
                         if let st = r.status {

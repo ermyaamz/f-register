@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.InCallService
@@ -287,6 +288,15 @@ object CallRegistry {
         return true
     }
 
+    /** When the iPhone (or this app) last asked for a call: an outgoing call long after that was dialed on Samsung Phone. */
+    @Volatile private var lastDialAsked = 0L
+
+    /**
+     * An outgoing call nobody asked this app for (dialed on Samsung Phone): it stays the Android phone's own, never
+     * shown or bridged on the iPhone (owner, 2026-12-13).
+     */
+    fun isLocalDial(outgoing: Boolean): Boolean = outgoing && SystemClock.elapsedRealtime() - lastDialAsked > 30_000
+
     /** Places a real cellular call. [dryRun] validates without dialing. */
     @SuppressLint("MissingPermission")
     fun dial(ctx: Context, number: String, sub: Int?, dryRun: Boolean = false): String? {
@@ -295,6 +305,7 @@ object CallRegistry {
         val extras = Bundle()
         app.sims.accountFor(sub)?.let { extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, it) }
         if (dryRun) return null
+        lastDialAsked = SystemClock.elapsedRealtime()
         return try {
             ctx.getSystemService(TelecomManager::class.java).placeCall(Uri.fromParts("tel", clean, null), extras)
             null
@@ -329,15 +340,16 @@ class TetherInCallService : InCallService() {
             return
         }
         Log.i(CallRegistry.TAG, "call added state=${CallRegistry.stateName(call.stateCompat())} (${call.stateCompat()}) out=${call.isOutgoing()} handle=${d.handle != null}")
+        // Dialed on Samsung Phone: not ours (no iPhone, no bridge), like another app's VoIP call.
+        if (CallRegistry.isLocalDial(call.isOutgoing()) && d.accountHandle != TestConnectionService.handle(this)) {
+            Log.i(CallRegistry.TAG, "call dialed on this phone: left to Samsung Phone")
+            return
+        }
         CallRegistry.added(call)
         call.registerCallback(uiCallback)
         showCallUi()
-        // A call dialed on this phone itself (Tether's dial pad, Samsung's, a tel: link) opens the call screen at once,
-        // as any phone app does: the notification's full-screen intent does that only while the phone is locked. Not
-        // for a client's dial (the client has the call), an MMI code (telephony shows its answer) or the test line.
-        val info = CallRegistry.info(call)
-        if (call.isOutgoing() && !CallScreen.isMmi(info.num) && !CallRegistry.isTestCall(this, info.cid) &&
-            runCatching { (application as TetherApp).hub.callOnPhone() }.getOrDefault(true)) openCallScreen(false)
+        // F register on Android only links (owner, 2026-12-13): Samsung Phone rings and shows every call here, so no
+        // call screen of ours opens by itself.
     }
 
     private val uiCallback = object : Call.Callback() {
@@ -370,6 +382,9 @@ class TetherInCallService : InCallService() {
      */
     private fun showCallUi() {
         val nm = getSystemService(NotificationManager::class.java)
+        // No call notification, pop-up or ring of ours on the Android phone: Samsung Phone is its call screen and the
+        // iPhone is where F register rings (owner, 2026-12-13).
+        if (!SHOW_ON_ANDROID) { nm.cancel(NOTIF_CALL); return }
         val info = CallScreen.main(CallRegistry.list()) ?: run { nm.cancel(NOTIF_CALL); return }
         val open = PendingIntent.getActivity(this, 1, Intent(this, CallActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
@@ -427,7 +442,7 @@ class TetherInCallService : InCallService() {
         Intent(this, CallActionReceiver::class.java).putExtra("action", a).putExtra("cid", cid),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    companion object { const val NOTIF_CALL = 20 }
+    companion object { const val NOTIF_CALL = 20; const val SHOW_ON_ANDROID = false }
 }
 
 /** The call notification's Decline and End buttons. */

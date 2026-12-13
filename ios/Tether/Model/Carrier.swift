@@ -1,9 +1,20 @@
 import SwiftUI
 import TetherCore
 
-/// F register: the Iranian carriers by name and colour (Irancell yellow, Hamrah-e Aval blue), shown wherever a SIM is.
+/// Link Dots: the Iranian carriers by name and colour (Irancell yellow, Hamrah-e Aval blue), shown wherever a SIM is.
 enum Carrier: Equatable {
     case irancell, mci, rightel, other
+
+    /// From the SIM's operator code (Iran: 432-11 Hamrah-e Aval, 432-35 Irancell, 432-20 RighTel).
+    init?(mccmnc: String?) {
+        guard let m = mccmnc, m.hasPrefix("432"), m.count >= 5 else { return nil }
+        switch Int(m.dropFirst(3)) {
+        case 11: self = .mci
+        case 35, 44, 45, 46: self = .irancell
+        case 20, 21: self = .rightel
+        default: return nil
+        }
+    }
 
     init(_ texts: String...) {
         let t = texts.joined(separator: " ").lowercased()
@@ -36,7 +47,13 @@ enum Carrier: Equatable {
 }
 
 extension AppModel {
-    func carrier(_ sim: SimInfo) -> Carrier { Carrier(sim.carrier, sim.name) }
+    /// The SIM's own carrier: its operator code first, then the operator's name; the name the owner gave a SIM slot
+    /// only when neither says (two Hamrah-e Aval SIMs both read Hamrah Aval, owner 2026-12-13).
+    func carrier(_ sim: SimInfo) -> Carrier {
+        if let c = Carrier(mccmnc: sim.mccmnc) { return c }
+        let byCarrier = Carrier(sim.carrier)
+        return byCarrier != .other ? byCarrier : Carrier(sim.name)
+    }
     func carrier(sub: Int?) -> Carrier {
         guard let sub, let sim = sims.first(where: { $0.sub == sub }) else { return .other }
         return carrier(sim)

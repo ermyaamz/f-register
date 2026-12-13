@@ -1,7 +1,7 @@
 import Foundation
 import TetherCore
 
-/// F register: promotional texts (ads from service lines, "لغو۱۱" offers) go to a Spam folder, out of the main list,
+/// Link Dots: promotional texts (ads from service lines, "لغو۱۱" offers) go to a Spam folder, out of the main list,
 /// the badge and notifications. Contacts, conversations the owner has written in, and codes or bank texts never do.
 /// Long-press › Move to Spam / Not Spam overrides the guess per conversation.
 enum SpamFilter {

@@ -93,10 +93,29 @@ final class AppModel {
     private(set) var data: Snapshot { didSet { dataRev &+= 1 } }
     @PerceptionIgnored private(set) var dataRev = 0
     /// The Android phone's status lives apart from `data`: a battery / signal push then redraws only the views that show it.
-    private(set) var statusNow: StatusBody?
+    private(set) var statusNow: StatusBody? { didSet { syncSims() } }
     var status: StatusBody? { statusNow }
+    /// The SIMs' names, carriers and countries without the live signal, and the default SIM: lists read these, so a
+    /// signal or battery push from the Android phone no longer redraws every list (that made every tap slow, owner
+    /// 2026-12-13). The status strip reads `status` itself.
+    private(set) var sims: [SimInfo] = []
+    private(set) var defaultSub: Int?
+    /// Country national numbers belong to: the default SIM's (from the Android phone), else this iPhone's region.
+    private(set) var numberRegion: String? = Locale.current.region?.identifier
+    private func syncSims() {
+        let fresh = (statusNow?.sims ?? []).map { s -> SimInfo in
+            var c = s; c.signal = 0; c.net = nil; c.service = nil; c.roaming = nil; return c
+        }
+        if fresh != sims { sims = fresh }
+        let d = statusNow?.defaultSub
+        if d != defaultSub { defaultSub = d }
+        let sim = fresh.first(where: { $0.sub == d && $0.country != nil }) ?? fresh.first(where: { $0.country != nil })
+        let r = sim?.country ?? Locale.current.region?.identifier
+        if r != numberRegion { numberRegion = r }
+    }
     @PerceptionIgnored private var convCache: (rev: Int, list: [Conversation], byThread: [Int64: [Sms]], byKey: [String: Int64])?
     @PerceptionIgnored private var unreadCache: (rev: Int, spam: Int, n: Int)?
+    @PerceptionIgnored private var spamCache: (rev: Int, spam: Int, set: Set<Int64>)?
     @PerceptionIgnored private var writtenCache: (rev: Int, set: Set<Int64>)?
     private var hasLiveStatus = false
     var liveStatus: StatusBody? { hasLiveStatus || Self.demoLinked ? status : nil }
@@ -172,6 +191,7 @@ final class AppModel {
         link.log = { msg in NSLog("[link] %@", msg); LinkJournal.shared.add(msg) }
         statusNow = data.lastStatus
         rebuildIndex()
+        syncSims()
         registerExtensions()
         #if DEBUG
         loadDemoIfRequested()
@@ -255,6 +275,17 @@ final class AppModel {
         return n
     }
 
+    /// Conversations Spam holds, worked out once per change of the texts or of the spam choices (the Messages list
+    /// asked for each conversation several times per redraw).
+    var spamThreads: Set<Int64> {
+        let list = grouped.list
+        if let s = spamCache, s.rev == dataRev, s.spam == SpamFilter.rev { return s.set }
+        let written = writtenThreads
+        let set = Set(list.lazy.filter { self.isSpam($0, written: written) }.map(\.thread))
+        spamCache = (dataRev, SpamFilter.rev, set)
+        return set
+    }
+
     /// Threads the owner has sent a text in (a real conversation, never spam).
     var writtenThreads: Set<Int64> {
         let d = data
@@ -275,11 +306,6 @@ final class AppModel {
     func photo(for number: String) -> String? { photoIndex[PhoneNumber.matchKey(number)] }
     /// A contact's name, else the number in a left-to-right isolate (so "+98…" keeps its plus sign in Persian layout).
     func displayName(_ number: String) -> String { name(for: number) ?? (number.isEmpty ? String(localized: "Unknown") : "\u{2066}\(formatted(number))\u{2069}") }
-    /// Country national numbers belong to: the default SIM's (from the Android phone), else this iPhone's region.
-    var numberRegion: String? {
-        let sim = sims.first(where: { $0.sub == status?.defaultSub && $0.country != nil }) ?? sims.first(where: { $0.country != nil })
-        return sim?.country ?? Locale.current.region?.identifier
-    }
     /// The number grouped for display ("+98 912 345 6789"); short codes, USSD and names unchanged. Display only.
     func formatted(_ number: String) -> String { PhoneFormat.format(number, region: numberRegion) }
 
@@ -299,7 +325,6 @@ final class AppModel {
         if (data.recentsSeenUpTo ?? -1) < top { data.recentsSeenUpTo = top; persist(); Notifications.shared.updateBadge(unreadTotal + missedCount) }
     }
 
-    var sims: [SimInfo] { status?.sims ?? [] }
 
     /// The SIM's own name ("Personal", "Work"), only when there are two SIMs (with one it says nothing).
     func simName(_ sub: Int?) -> String? {
@@ -637,7 +662,7 @@ final class AppModel {
 
     var favourites: [Contact] { data.contacts.filter(\.starred) }
 
-    /// F register: deletes contacts on the Android phone (shown at once; the phone's re-sync settles it).
+    /// Link Dots: deletes contacts on the Android phone (shown at once; the phone's re-sync settles it).
     func deleteContacts(_ ids: [Int64]) {
         guard !ids.isEmpty, requireLink() else { return }
         let gone = Set(ids)
