@@ -646,6 +646,10 @@ struct TabHost: View {
             ForEach(Router.Tab.allCases, id: \.self) { t in
                 if t == current || opened.contains(t) {
                     page(t)
+                        // The pages at the back keep out of the keyboard's way: the Keypad cannot shrink, so with the
+                        // keyboard up it pushed the whole stack up and Search's field and X went under the status bar
+                        // (owner, 2026-12-13: the X could not be tapped).
+                        .ignoresSafeArea(t == current && t != .keypad ? [] : .keyboard)
                         .opacity(t == current ? 1 : 0)
                         .allowsHitTesting(t == current)
                         .accessibilityHidden(t != current)
