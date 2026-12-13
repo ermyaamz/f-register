@@ -42,9 +42,9 @@
 	<key>TetherCommunicationNotifications</key>
 	<string>$(TETHER_COMM_NOTIFICATIONS)</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Tether connects to your Android phone over Bluetooth to bring its calls and messages to this iPhone.</string>
+	<string>Link Dots connects to your Android phone over Bluetooth to bring its calls and messages to this iPhone.</string>
 	<key>NSContactsUsageDescription</key>
-	<string>Contacts you choose on this iPhone are copied to your Android phone, and, if you turn on "Copy contacts to this iPhone", the Android phone's contacts are copied into a Tether group here.</string>
+	<string>Contacts you choose on this iPhone are copied to your Android phone, and, if you turn on "Copy contacts to this iPhone", the Android phone's contacts are copied into a Link Dots group here.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>The camera scans the pairing code shown on your Android phone.</string>
 	<key>NSMicrophoneUsageDescription</key>
