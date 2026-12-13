@@ -84,7 +84,7 @@ struct RecentsView: View {
                     RecentAction(title: Text("Message"), icon: "message.fill") { message(e.num) }
                     if model.sims.count > 1 {
                         ForEach(model.sims.sorted { $0.slot < $1.slot }) { s in
-                            RecentAction(title: Text(verbatim: model.simTitle(s)), icon: "phone.fill", tint: model.carrier(s).color) {
+                            RecentAction(title: Text(verbatim: model.simLine(s)), icon: "phone.fill", tint: model.carrier(s).color) {
                                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                                 model.dial(e.num, sub: s.sub)
                             }

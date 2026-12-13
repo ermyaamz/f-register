@@ -81,7 +81,10 @@ struct CallSimSheet: View {
                 Button { pick(sim.sub) } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "simcard.fill").font(.system(size: 20, weight: .semibold))
-                        Text(verbatim: model.simTitle(sim)).font(.system(size: 18, weight: .semibold))
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(verbatim: model.simTitle(sim)).font(.system(size: 18, weight: .semibold))
+                            if let d = model.simDigits(sim) { Text(verbatim: d).font(.system(size: 13, weight: .medium).monospacedDigit()).opacity(0.8) }
+                        }
                         Spacer()
                         Image(systemName: "phone.fill").font(.system(size: 18))
                     }

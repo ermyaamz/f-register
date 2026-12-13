@@ -336,7 +336,7 @@ final class AppModel {
     /// The SIM's own name ("Personal", "Work"), only when there are two SIMs (with one it says nothing).
     func simName(_ sub: Int?) -> String? {
         guard sims.count > 1, let sub, let sim = sims.first(where: { $0.sub == sub }) else { return nil }
-        return simTitle(sim)
+        return simLine(sim)
     }
 
     func markRead(thread: Int64) {

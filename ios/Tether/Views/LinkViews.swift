@@ -53,7 +53,7 @@ struct LinkView: View {
                             LabeledContent {
                                 HStack(spacing: 6) { SimStatus(sim: sim, showName: false); Text(sim.carrier) }
                             } label: {
-                                Text(verbatim: model.simTitle(sim))
+                                Text(verbatim: model.simLine(sim))
                             }
                         }
                     }
@@ -64,7 +64,7 @@ struct LinkView: View {
                         if s.sims.count > 1, let current = model.net?.dataSub {
                             Picker(selection: Binding(get: { current }, set: { model.setDataSim($0) })) {
                                 ForEach(s.sims) { sim in
-                                    Text(verbatim: model.simTitle(sim)).tag(sim.sub)
+                                    Text(verbatim: model.simLine(sim)).tag(sim.sub)
                                 }
                             } label: {
                                 Label {
@@ -752,7 +752,7 @@ struct PhoneToolsSection: View {
                 }
                 if status.sims.count > 1 {
                     Picker("SIM", selection: Binding(get: { chosenSub ?? -1 }, set: { sub = $0 })) {
-                        ForEach(status.sims) { sim in Text(verbatim: model.simTitle(sim)).tag(sim.sub) }
+                        ForEach(status.sims) { sim in Text(verbatim: model.simLine(sim)).tag(sim.sub) }
                     }
                 }
                 if model.ussdPending {

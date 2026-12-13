@@ -396,7 +396,7 @@ struct StatusStrip: View {
             Spacer(minLength: 4)
             if let s = model.status, model.linkState.isConnected || AppModel.demoMode {
                 ForEach(s.sims) { sim in
-                    SimStatus(sim: sim, showName: s.sims.count > 1, title: model.simTitle(sim), color: model.carrier(sim).color,
+                    SimStatus(sim: sim, showName: s.sims.count > 1, title: model.simTitle(sim), digits: model.simDigits(sim), color: model.carrier(sim).color,
                               showNet: showNet(sim))
                 }
                 HStack(spacing: 3) {
@@ -470,12 +470,19 @@ struct SimStatus: View {
     let sim: SimInfo
     var showName = true
     var title: String? = nil
+    /// Last four digits, under the name, when two SIMs share a carrier.
+    var digits: String? = nil
     var color: Color = .secondary
     var showNet = true
 
     var body: some View {
         HStack(spacing: 3) {
-            if showName { Text(verbatim: title ?? sim.name).font(.caption2.weight(.semibold)).foregroundStyle(color).lineLimit(1) }
+            if showName {
+                VStack(alignment: .trailing, spacing: -1) {
+                    Text(verbatim: title ?? sim.name).font(.caption2.weight(.semibold)).foregroundStyle(color).lineLimit(1)
+                    if let digits { Text(verbatim: digits).font(.system(size: 9, weight: .medium).monospacedDigit()).foregroundStyle(color.opacity(0.8)) }
+                }
+            }
             if sim.hasService {
                 SignalBars(level: sim.signal)
                 if showNet, let n = sim.net { Text(n).font(.caption2.weight(.semibold)) }
@@ -561,7 +568,7 @@ struct SimToggle: View {
                     .frame(width: 34, height: 34)
                     .background(Color(white: 0.17), in: Circle())   // theme: ok, Messages' grey button
             }
-            .accessibilityLabel(Text(verbatim: model.simTitle(cur)))
+            .accessibilityLabel(Text(verbatim: model.simLine(cur)))
             .accessibilityHint(Text("Switches the SIM"))
             .accessibilityIdentifier("thread.sim")
         }
@@ -589,10 +596,13 @@ struct SimPicker: View {
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "simcard.fill").font(.system(size: 12, weight: .semibold))
-                            Text(verbatim: model.simTitle(sim)).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                            VStack(spacing: -1) {
+                                Text(verbatim: model.simTitle(sim)).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                                if let d = model.simDigits(sim) { Text(verbatim: d).font(.system(size: 10, weight: .medium).monospacedDigit()).opacity(0.85) }
+                            }
                         }
                         .foregroundStyle(on ? c.onColor : c.color)
-                        .padding(.horizontal, 13).frame(height: 32)
+                        .padding(.horizontal, 13).frame(height: model.simDigits(sim) == nil ? 32 : 40)
                         .background(Capsule().fill(on ? c.color : Color.white.opacity(0.08)))
                         .opacity(on ? 1 : 0.45)
                     }

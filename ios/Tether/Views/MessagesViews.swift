@@ -1095,7 +1095,7 @@ struct ThreadComposer: View {
         let sims = model.sims
         guard sims.count > 1 else { return String(localized: "Text Message") }
         let cur = sims.first { $0.sub == sub } ?? sims[0]
-        return String(localized: "Text Message") + " • " + model.simTitle(cur)
+        return String(localized: "Text Message") + " • " + model.simLine(cur)
     }
 
     var body: some View { WithPerceptionTracking { bodyContent } }

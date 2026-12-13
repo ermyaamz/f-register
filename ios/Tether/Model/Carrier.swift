@@ -68,6 +68,20 @@ extension AppModel {
     }
 
     func simColor(_ sub: Int?) -> Color { carrier(sub: sub).color }
+
+    /// Two SIMs of the same carrier: each also shows its number's last four digits (not "Hamrah Aval 1 / 2",
+    /// owner 2026-12-13). With no number known, the slot ("SIM 2"). Nil when the carrier is not repeated.
+    func simDigits(_ sim: SimInfo) -> String? {
+        let title = simTitle(sim)
+        guard sims.filter({ $0.sub != sim.sub && simTitle($0) == title }).count > 0 else { return nil }
+        let d = (sim.number ?? "").filter(\.isNumber)
+        return d.count >= 4 ? String(d.suffix(4)) : String(localized: "SIM \(sim.slot + 1)")
+    }
+
+    /// One line: "Hamrah Aval 1234" (digits only when two SIMs share the carrier).
+    func simLine(_ sim: SimInfo) -> String {
+        [simTitle(sim), simDigits(sim)].compactMap { $0 }.joined(separator: " ")
+    }
 }
 
 /// A SIM's mark: a small carrier-coloured SIM card.
