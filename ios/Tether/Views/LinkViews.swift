@@ -57,6 +57,7 @@ struct LinkView: View {
                             }
                         }
                     }
+                    MySimsSection(sims: s.sims)
                     CallSimSection(sims: s.sims)
                     TextSimSection(sims: s.sims)
                     Section {
@@ -653,6 +654,59 @@ struct PhoneLinksSection: View {
 }
 
 /// How long this build's signature still lasts (refreshed in the sideloading tool, or tools/reinstall-ios.sh for own builds).
+/// Each SIM in the Galaxy: its number, and "Disable for now" (owner, 2026-12-13).
+struct MySimsSection: View {
+    @Environment(\.appModel) private var model
+    let sims: [SimInfo]
+
+    var body: some View {
+        WithPerceptionTracking {
+            Section {
+                ForEach(sims) { sim in row(sim) }
+            } header: {
+                Text("My SIMs")
+            } footer: {
+                Text("A disabled SIM stays on in the Galaxy, but its calls don't ring on this iPhone and its texts and missed calls don't notify you here. Android doesn't let an app switch a SIM off.")
+            }
+        }
+    }
+
+    private func row(_ sim: SimInfo) -> some View {
+        let c = model.carrier(sim)
+        let paused = model.isPaused(sim.sub)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                SimMark(color: c.color, size: 18)
+                Text(verbatim: model.simTitle(sim)).font(.headline).foregroundStyle(paused ? .secondary : .primary)
+                Spacer()
+                if paused { Text("Disabled").font(.caption.weight(.semibold)).foregroundStyle(.orange) }
+            }
+            if let n = sim.number?.trimmingCharacters(in: .whitespaces), !n.isEmpty {
+                Text(verbatim: model.formatted(n)).font(.title3.monospacedDigit()).textSelection(.enabled)
+            } else {
+                SimNumberField(sub: sim.sub, initial: model.ownNumber(sim) ?? "")
+            }
+            Toggle("Disable for now", isOn: Binding(get: { model.isPaused(sim.sub) },
+                                                    set: { UISelectionFeedbackGenerator().selectionChanged(); model.setPaused(sim.sub, $0) }))
+                .tint(.orange)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+/// A SIM whose number Android does not report: the owner types it once.
+private struct SimNumberField: View {
+    @Environment(\.appModel) private var model
+    let sub: Int
+    @State var initial: String
+    var body: some View {
+        TextField("Number not reported: type it", text: $initial)
+            .keyboardType(.phonePad)
+            .font(.title3.monospacedDigit())
+            .onChangeCompat(of: initial) { model.setOwnNumber(sub, $0) }
+    }
+}
+
 struct SigningSection: View {
     var body: some View {
         if let expiry = Signing.expiry, let days = Signing.daysLeft {

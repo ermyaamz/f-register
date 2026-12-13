@@ -74,7 +74,7 @@ extension AppModel {
     func simDigits(_ sim: SimInfo) -> String? {
         let title = simTitle(sim)
         guard sims.filter({ $0.sub != sim.sub && simTitle($0) == title }).count > 0 else { return nil }
-        let d = (sim.number ?? "").filter(\.isNumber)
+        let d = (ownNumber(sim) ?? "").filter(\.isNumber)
         return d.count >= 4 ? String(d.suffix(4)) : String(localized: "SIM \(sim.slot + 1)")
     }
 

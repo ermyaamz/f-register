@@ -333,6 +333,25 @@ final class AppModel {
     }
 
 
+    /// A SIM paused in Link ("Disable for now"): its calls do not ring here and its texts / missed calls do not alert.
+    func isPaused(_ sub: Int?) -> Bool { sub.map { data.pausedSims?.contains($0) == true } ?? false }
+    func setPaused(_ sub: Int, _ on: Bool) {
+        var s = Set(data.pausedSims ?? [])
+        if on { s.insert(sub) } else { s.remove(sub) }
+        data.pausedSims = s.sorted(); persist()
+    }
+    /// The SIM's own number: from Android, else the one the owner typed in Link.
+    func ownNumber(_ sim: SimInfo) -> String? {
+        if let n = sim.number?.trimmingCharacters(in: .whitespaces), !n.isEmpty { return n }
+        return data.simNumbers?[sim.sub]
+    }
+    func setOwnNumber(_ sub: Int, _ n: String) {
+        let t = n.trimmingCharacters(in: .whitespaces)
+        var m = data.simNumbers ?? [:]
+        m[sub] = t.isEmpty ? nil : t
+        data.simNumbers = m; persist()
+    }
+
     /// The SIM's own name ("Personal", "Work"), only when there are two SIMs (with one it says nothing).
     func simName(_ sub: Int?) -> String? {
         guard sims.count > 1, let sub, let sim = sims.first(where: { $0.sub == sub }) else { return nil }
@@ -1028,7 +1047,7 @@ final class AppModel {
                 // A call missed in the last 10 minutes that we did not know yet: notify, as Phone does.
                 let known = data.recents.map(\.id).max() ?? 0
                 let fresh = Int64(Date().addingTimeInterval(-600).timeIntervalSince1970 * 1000)
-                for c in b.items where (c.type == 3) && c.id > known && c.date > fresh && !isBlocked(c.num) && !data.recents.isEmpty && !firstCallSync {
+                for c in b.items where (c.type == 3) && c.id > known && c.date > fresh && !isBlocked(c.num) && !data.recents.isEmpty && !firstCallSync && !isPaused(c.sub) {
                     Notifications.shared.showMissedCall(c, from: c.name ?? displayName(c.num), sim: simName(c.sub))
                 }
                 var byId = Dictionary(uniqueKeysWithValues: data.recents.map { ($0.id, $0) })
@@ -1175,7 +1194,7 @@ final class AppModel {
         if notify {
             // Only texts that are still unread and recent: a reconnect must not replay old or already-read ones.
             let recent = Int64(Date().addingTimeInterval(-6 * 3600).timeIntervalSince1970 * 1000)
-            for m in fresh where m.incoming && !m.read && m.date > recent && !(appActive && openThread == m.thread) && !isMuted(m.thread) && !isBlocked(m.addr) && !isSpam(m) {
+            for m in fresh where m.incoming && !m.read && m.date > recent && !(appActive && openThread == m.thread) && !isMuted(m.thread) && !isBlocked(m.addr) && !isSpam(m) && !isPaused(m.sub) {
                 Notifications.shared.showSms(m, from: displayName(m.addr), photo: photo(for: m.addr), sim: simName(m.sub),
                                              codeCopied: CodeClipboard.copied(id: m.id))
             }

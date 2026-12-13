@@ -81,6 +81,10 @@ struct Snapshot: Codable {
     var outbox: [OutboxItem]?
     /// Newest call-log id seen in Recents (missed-call badge).
     var recentsSeenUpTo: Int64?
+    /// SIMs (subscription id) the owner paused in Link: no ringing or alerts here for them (nil in older files).
+    var pausedSims: [Int]?
+    /// Numbers the owner typed for SIMs whose number Android does not report (subscription id → number).
+    var simNumbers: [Int: String]?
 }
 
 struct OutboxItem: Codable { var to: String; var body: String; var sub: Int?; var placeholder: Int64 }
