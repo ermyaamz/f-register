@@ -152,6 +152,7 @@ struct SearchView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Close"))
+            .accessibilityIdentifier("search.close")
         }
         .padding(.horizontal, 16)
         .padding(.top, 6)

@@ -1,0 +1,69 @@
+name: iOS UI tests
+
+# Runs the UI tests (all, or the ones named) on an iPhone simulator, with the on-screen keyboard, and keeps the
+# screenshots the tests attach. Manual only: gh workflow run ios-uitest.yml -f only=TetherUITests/SomeTests
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "-only-testing value, e.g. TetherUITests/SearchKeyboardUITests (empty: all UI tests)"
+        required: false
+        default: ""
+
+jobs:
+  uitest:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Newest Xcode
+        run: |
+          x=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$x/Contents/Developer" >> "$GITHUB_ENV"
+          echo "Using $x"
+
+      - name: XcodeGen
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen && cd ios && xcodegen generate --quiet
+
+      - name: Simulator (on-screen keyboard)
+        run: |
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          list=$(xcrun simctl list devices available)
+          id=$(echo "$list" | grep -E "^ +iPhone [0-9]+ Pro \(" | tail -1 | grep -oE "[0-9A-F-]{36}" | head -1)
+          [ -n "$id" ] || id=$(echo "$list" | grep -E "^ +iPhone" | tail -1 | grep -oE "[0-9A-F-]{36}" | head -1)
+          echo "$list" | grep -E "$id"
+          echo "SIM=$id" >> "$GITHUB_ENV"
+
+      - name: Test
+        working-directory: ios
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          set +e
+          args=()
+          [ -n "$ONLY" ] && args+=("-only-testing:$ONLY")
+          xcodebuild test -project Tether.xcodeproj -scheme TetherUI -destination "id=$SIM" \
+            -derivedDataPath build-test -skipMacroValidation -resultBundlePath ../ui.xcresult \
+            "${args[@]}" > ../test.log 2>&1
+          code=$?
+          grep -E "SEARCHKB|error:|XCTAssert|Test Case .*(passed|failed)|Executed" ../test.log | sort -u | tail -60
+          [ $code -ne 0 ] && tail -25 ../test.log
+          exit $code
+
+      - name: Screenshots
+        if: always()
+        run: |
+          mkdir -p shots
+          xcrun xcresulttool export attachments --path ui.xcresult --output-path shots >/dev/null 2>&1 || true
+          ls shots | head -20
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-shots
+          path: |
+            shots
+            test.log
+          if-no-files-found: ignore
+          retention-days: 7

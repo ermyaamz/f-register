@@ -195,6 +195,7 @@ struct LinkDotsTabBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("tab.\(item.tab)")
     }
 
     private struct BarBackground: ViewModifier {
@@ -419,7 +420,7 @@ struct StatusStrip: View {
     @ViewBuilder private var bodyContent: some View {
         HStack(spacing: 10) {
             Circle().fill(dotColor).frame(width: 8, height: 8)
-            Text(stateText).font(.caption.weight(.semibold))
+            Text(stateText).font(.caption.weight(.semibold)).accessibilityIdentifier("status.state")
             Spacer(minLength: 4)
             if let s = model.status, model.linkState.isConnected || AppModel.demoMode {
                 ForEach(s.sims) { sim in
