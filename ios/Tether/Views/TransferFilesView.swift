@@ -1,3 +1,4 @@
+import Network
 import Perception
 import PhotosUI
 import SwiftUI
@@ -18,6 +19,11 @@ struct TransferFilesView: View {
     @State private var picked: [PhotosPickerItem] = []
     @State private var toastTask: Task<Void, Never>?
     @State private var toast: (text: String, error: Bool)?
+    /// Quiet tries while the iPhone joins the hotspot (step 2 spins meanwhile).
+    @State private var joinTask: Task<Void, Never>?
+    /// Step 1 was tapped here: once the hotspot is on and the iPhone hasn't joined it, Settings › Wi-Fi opens by itself.
+    @State private var askedHotspot = false
+    @State private var drag = DragPick()
 
     var body: some View { WithPerceptionTracking { page } }
 
@@ -61,10 +67,21 @@ struct TransferFilesView: View {
                 }
             }
             .task { if ft.base == nil { await ft.connect(model) } }
-            // Back from Settings › Wi-Fi: try again on its own.
+            // Back from Settings › Wi-Fi: a few quiet tries while Wi-Fi settles.
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-                if ft.phase == .noNetwork { Task { await ft.connect(model) } }
+                if ft.phase == .noNetwork { watchForJoin(openSettings: false) }
             }
+            .onChangeCompat(of: model.net?.hotspot == true) { on in
+                if on && askedHotspot && ft.phase == .noNetwork { askedHotspot = false; watchForJoin(openSettings: true) }
+            }
+            // The iPhone joined a Wi-Fi by itself (a hotspot it knows): look for the Galaxy there.
+            .task(id: ft.phase == .noNetwork) {
+                guard ft.phase == .noNetwork else { return }
+                for await _ in Self.wifiJoins() where joinTask == nil && ft.phase == .noNetwork {
+                    watchForJoin(openSettings: false)
+                }
+            }
+            .onDisappear { joinTask?.cancel(); joinTask = nil }
             .onReceive(ft.$notice) { n in
                 guard let n else { return }
                 ft.notice = nil
@@ -116,12 +133,13 @@ extension TransferFilesView {
                 VStack(spacing: 10) {
                     TransferStep(number: 1, title: on ? "Android's Hotspot Is On" : "Turn On Android's Hotspot",
                                  icon: "personalhotspot", done: on, working: turning) {
+                        askedHotspot = true
                         model.setNet("hotspot", on: true)
                     }
                     .disabled(on || turning || !model.linkState.isConnected)
                     .accessibilityIdentifier("transfer.hotspot")
-                    TransferStep(number: 2, title: "Join It in iPhone Wi-Fi", icon: "wifi", done: false, working: false,
-                                 action: Self.openWiFiSettings)
+                    TransferStep(number: 2, title: joinTask == nil ? "Join It in iPhone Wi-Fi" : "Looking for the Galaxy…",
+                                 icon: "wifi", done: false, working: joinTask != nil, action: Self.openWiFiSettings)
                         .accessibilityIdentifier("transfer.wifi")
                 }
                 .animation(.spring(response: 0.35, dampingFraction: 0.85), value: on)
@@ -134,6 +152,38 @@ extension TransferFilesView {
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             .padding(24)
+        }
+    }
+
+    /// A few quiet tries while the iPhone joins (iOS joins a hotspot it already knows by itself when it has no other
+    /// Wi-Fi). `openSettings`: the hotspot just came on here; still no Galaxy after a few seconds: Settings › Wi-Fi.
+    /// (Joining a network from the app itself needs Apple's Hotspot entitlement, which a sideloaded build doesn't get.)
+    fileprivate func watchForJoin(openSettings: Bool) {
+        joinTask?.cancel()
+        joinTask = Task {
+            for wait in openSettings ? [1.5, 2.0] : [0.8, 1.5, 2, 2.5, 3] {
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                if Task.isCancelled || ft.phase != .noNetwork { break }
+                await ft.connect(model, quiet: true)
+            }
+            guard !Task.isCancelled else { return }
+            if ft.phase == .ready { show(String(localized: "Connected to the Galaxy"), error: false) }
+            else if openSettings && UIApplication.shared.applicationState == .active { Self.openWiFiSettings() }
+            joinTask = nil
+        }
+    }
+
+    /// Each time the iPhone gets onto a Wi-Fi after this starts (not the state it starts in).
+    static func wifiJoins() -> AsyncStream<Void> {
+        AsyncStream { c in
+            let seen = FirstPath()
+            let m = NWPathMonitor(requiredInterfaceType: .wifi)
+            m.pathUpdateHandler = { p in
+                if seen.first { seen.first = false; return }
+                if p.status == .satisfied { c.yield(()) }
+            }
+            m.start(queue: DispatchQueue(label: "twin.wifiJoins"))
+            c.onTermination = { _ in m.cancel() }
         }
     }
 
@@ -190,10 +240,22 @@ private struct TransferStep: View {
 extension TransferFilesView {
     fileprivate var browser: some View {
         VStack(spacing: 0) {
-            Picker("Kind", selection: $kind) {
-                ForEach(FileTransfer.Kind.allCases) { Text($0.title).tag($0) }
+            HStack(spacing: 12) {
+                Picker("Kind", selection: $kind) {
+                    ForEach(FileTransfer.Kind.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                let all = !ft.items.isEmpty && ft.items.allSatisfy { selected.contains($0.id) }
+                Button {
+                    selected = all ? [] : Set(ft.items.map(\.id))
+                    UISelectionFeedbackGenerator().selectionChanged()
+                } label: {
+                    Text(all ? LocalizedStringKey("Deselect All") : LocalizedStringKey("Select All"))
+                        .font(.subheadline.weight(.semibold)).fixedSize()
+                }
+                .disabled(ft.items.isEmpty || ft.busy != nil)
+                .accessibilityIdentifier("transfer.all")
             }
-            .pickerStyle(.segmented)
             .padding(.horizontal, 16).padding(.vertical, 8)
             .onChangeCompat(of: kind) { k in ft.kind = k; selected = []; Task { await ft.reload() } }
 
@@ -216,6 +278,7 @@ extension TransferFilesView {
                                 .onAppear { if i == ft.items.last { Task { await ft.more() } } }
                         }
                     }
+                    .background(DragSelectInstaller(begin: dragBegin, move: dragMove, end: { drag.anchor = nil }))
                     if ft.loading { ProgressView().padding() }
                 }
                 .refreshable { await ft.reload() }
@@ -245,6 +308,30 @@ extension TransferFilesView {
         guard ft.busy == nil else { return }
         if selected.contains(i.id) { selected.remove(i.id) } else { selected.insert(i.id) }
         UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    /// The tile under a point of the grid (3 columns, 2 pt apart).
+    fileprivate func tileIndex(_ p: CGPoint, _ width: CGFloat) -> Int? {
+        guard !ft.items.isEmpty, width > 0 else { return nil }
+        let step = (width - 4) / 3 + 2
+        let col = min(2, max(0, Int(p.x / step))), row = max(0, Int(p.y / step))
+        return min(ft.items.count - 1, row * 3 + col)
+    }
+
+    /// Like Photos: the first tile decides pick or unpick, and every tile between it and the finger follows.
+    fileprivate func dragBegin(_ p: CGPoint, _ width: CGFloat) -> Bool {
+        guard ft.busy == nil, let i = tileIndex(p, width) else { return false }
+        drag.anchor = i; drag.base = selected; drag.adding = !selected.contains(ft.items[i].id); drag.last = -1
+        drag.haptic.prepare()
+        return true
+    }
+
+    fileprivate func dragMove(_ p: CGPoint, _ width: CGFloat) {
+        guard let a = drag.anchor, let i = tileIndex(p, width), i != drag.last, a < ft.items.count else { return }
+        drag.last = i
+        var s = drag.base
+        for k in min(a, i)...max(a, i) { if drag.adding { s.insert(ft.items[k].id) } else { s.remove(ft.items[k].id) } }
+        if s != selected { selected = s; drag.haptic.selectionChanged() }
     }
 
     fileprivate func transfer() {
@@ -355,3 +442,110 @@ extension TransferFilesView {
         }
     }
 }
+
+/// The path monitor's first answer is the state it starts in, not a join.
+private final class FirstPath: @unchecked Sendable { var first = true }
+
+/// Drag-to-pick state (a class: changing it doesn't redraw the page).
+private final class DragPick {
+    var anchor: Int?
+    var base: Set<String> = []
+    var adding = true
+    var last = -1
+    let haptic = UISelectionFeedbackGenerator()
+}
+
+/// Photos-like drag to pick, on the grid's own scroll view: a sideways drag picks (or unpicks) every tile it passes,
+/// an up or down drag still scrolls, and near the top or bottom edge the grid scrolls by itself. Points are in the
+/// grid's coordinates (this view is the grid's background, so it has the grid's frame).
+private struct DragSelectInstaller: UIViewRepresentable {
+    var begin: (CGPoint, CGFloat) -> Bool
+    var move: (CGPoint, CGFloat) -> Void
+    var end: () -> Void
+
+    func makeUIView(context: Context) -> Host { Host() }
+    func updateUIView(_ v: Host, context: Context) { v.begin = begin; v.move = move; v.end = end }
+
+    final class Host: UIView, UIGestureRecognizerDelegate {
+        var begin: (CGPoint, CGFloat) -> Bool = { _, _ in false }
+        var move: (CGPoint, CGFloat) -> Void = { _, _ in }
+        var end: () -> Void = {}
+        private weak var scroll: UIScrollView?
+        private weak var pan: UIPanGestureRecognizer?
+        private var link: CADisplayLink?
+        private var finger: CGPoint = .zero   // in the window
+        private static let name = "twin.dragSelect"
+
+        override init(frame: CGRect) { super.init(frame: frame); isUserInteractionEnabled = false; backgroundColor = .clear }
+        required init?(coder: NSCoder) { nil }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else {
+                stop()
+                if let p = pan { p.view?.removeGestureRecognizer(p) }
+                return
+            }
+            guard pan == nil else { return }
+            var v = superview
+            while let s = v, !(s is UIScrollView) { v = s.superview }
+            guard let sv = v as? UIScrollView else { return }
+            sv.gestureRecognizers?.filter { $0.name == Self.name }.forEach { sv.removeGestureRecognizer($0) }
+            let g = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
+            g.name = Self.name
+            g.delegate = self
+            g.maximumNumberOfTouches = 1
+            sv.addGestureRecognizer(g)
+            sv.panGestureRecognizer.require(toFail: g)
+            scroll = sv; pan = g
+        }
+
+        // UIView already has this selector; overriding it answers as the pan's delegate too.
+        override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard g.name == Self.name, let p = g as? UIPanGestureRecognizer, let w = window else { return false }
+            let v = p.velocity(in: w), t = p.translation(in: w), at = p.location(in: w)
+            let start = CGPoint(x: at.x - t.x, y: at.y - t.y)
+            // Sideways only, and not from the screen's left edge (the back swipe).
+            guard abs(v.x) > abs(v.y) * 1.2, start.x > 30 else { return false }
+            return begin(convert(start, from: w), bounds.width)
+        }
+
+        @objc private func panned(_ g: UIPanGestureRecognizer) {
+            guard let w = window else { return }
+            switch g.state {
+            case .began, .changed:
+                finger = g.location(in: w)
+                move(convert(finger, from: w), bounds.width)
+                if link == nil {
+                    let l = CADisplayLink(target: self, selector: #selector(tick))
+                    l.add(to: .main, forMode: .common)
+                    link = l
+                }
+            default:
+                stop()
+                end()
+            }
+        }
+
+        private func stop() { link?.invalidate(); link = nil }
+
+        /// Near the top or bottom edge: scroll, faster the closer the finger, and keep picking.
+        @objc private func tick() {
+            guard let sv = scroll, let w = window else { return }
+            let f = sv.convert(sv.bounds, to: w)
+            let top = f.minY + sv.adjustedContentInset.top, bottom = f.maxY - sv.adjustedContentInset.bottom
+            let zone: CGFloat = 80, fastest: CGFloat = 16
+            var dy: CGFloat = 0
+            if finger.y < top + zone { dy = -min(1, (top + zone - finger.y) / zone) * fastest }
+            else if finger.y > bottom - zone { dy = min(1, (finger.y - (bottom - zone)) / zone) * fastest }
+            guard dy != 0 else { return }
+            let lo = -sv.adjustedContentInset.top
+            let hi = max(lo, sv.contentSize.height - sv.bounds.height + sv.adjustedContentInset.bottom)
+            let y = min(hi, max(lo, sv.contentOffset.y + dy))
+            guard y != sv.contentOffset.y else { return }
+            sv.contentOffset.y = y
+            move(convert(finger, from: w), bounds.width)
+        }
+    }
+}
+

@@ -64,19 +64,26 @@ final class FilesExtension: TetherExtension {
     private var end = false
     var kind: Kind = .image
 
-    func connect(_ model: AppModel) async {
-        phase = .connecting
-        guard let s = model.extensions.session(for: model.files) else { phase = .unsupported; return }
+    private var trying = false
+
+    /// `quiet`: a retry while the two-step guide shows (the iPhone may just have joined the hotspot): the page only
+    /// changes when the Galaxy answers, no "Connecting" flash in between.
+    func connect(_ model: AppModel, quiet: Bool = false) async {
+        if quiet && trying { return }
+        trying = true; defer { trying = false }
+        func settle(_ p: Phase) { if !quiet || p == .ready { phase = p } }
+        if !quiet { phase = .connecting }
+        guard let s = model.extensions.session(for: model.files) else { settle(.unsupported); return }
         let o: FilesExtension.Opened? = await withCheckedContinuation { c in model.files.open(s) { c.resume(returning: $0) } }
         guard let o, let port = o.port, let tok = o.token else {
-            phase = .failed(o?.err ?? String(localized: "The Galaxy did not answer.")); return
+            settle(.failed(o?.err ?? String(localized: "The Galaxy did not answer."))); return
         }
         token = tok
         for a in o.addrs ?? [] {
             guard let u = URL(string: "http://\(a.ip):\(port)") else { continue }
-            if await ping(u) { base = u; phase = .ready; await reload(); return }
+            if await ping(u) { base = u; settle(.ready); await reload(); return }
         }
-        phase = .noNetwork
+        settle(.noNetwork)
     }
 
     private func ping(_ u: URL) async -> Bool {
