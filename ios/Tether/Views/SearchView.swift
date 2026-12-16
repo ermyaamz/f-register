@@ -21,22 +21,14 @@ struct SearchView: View {
         NavigationStack {
             List {
                 if q.isEmpty {
+                    // The last four calls, newest first, above the keyboard (owner, 2026-12-16: instead of Recent Searches).
+                    let last = Array(uniqueCalls(model.data.recents.sorted { $0.date > $1.date }).prefix(4))
+                    if !last.isEmpty {
+                        Section("Recent Calls") { ForEach(last, id: \.id) { callRow($0) } }
+                    }
                     let favs = model.favourites.prefix(8)
                     if !favs.isEmpty {
                         Section("Favourites") { ForEach(Array(favs)) { contactRow($0) } }
-                    }
-                    // The last four searches, newest first, each with its own X (owner, 2026-12-13).
-                    if !recentSearches.isEmpty {
-                        Section {
-                            ForEach(recentSearches, id: \.self) { s in recentRow(s) }
-                        } header: {
-                            HStack {
-                                Text("Recent Searches")
-                                Spacer()
-                                Button("Clear") { withAnimation { recentSearches = [] }; RecentSearches.save([]) }
-                                    .font(.subheadline).textCase(nil).buttonStyle(.borderless)
-                            }
-                        }
                     }
                 } else {
                     let contacts = results.contacts, calls = results.calls, threads = results.threads
@@ -72,6 +64,9 @@ struct SearchView: View {
             .safeAreaInset(edge: .top, spacing: 0) { header }
             .toolbar(.hidden, for: .navigationBar)
         }
+        // Owner, 2026-12-16: with the keyboard up the page still slid up (status strip gone, the X under the battery).
+        // The keyboard's safe area reaches every child, so this page ignores it itself; the list makes room above.
+        .ignoresSafeArea(.keyboard)
         // The Search button opens the keyboard at once, like Phone's (owner, 2026-12-13: it took a second tap).
         .onTabShown(.search) { focusSoon() }
         .onChangeCompat(of: Router.shared.tab) { t in if t != .search { focused = false } }
