@@ -40,6 +40,8 @@ struct LinkView: View {
                         }
                         .padding(.vertical, 6)
                         .accessibilityIdentifier("link.peer")
+                        TwinButtons(connected: model.linkState.isConnected,
+                                    find: { scanning = true }, lose: { confirmUnpair = true })
                     }
 
                 }
@@ -118,26 +120,19 @@ struct LinkView: View {
                     }
                     VPNSection().id("vpn")
                     // Phone tools (USSD, ring the phone, ringer mode) removed from the Link tab (owner, 2026-12-13).
-                    Section {
-                        LabeledContent("Audio helper", value: s.helper.state == "running" ? String(localized: "Running") : String(localized: "Stopped"))
-                            .accessibilityIdentifier("link.audioHelper")
-                        if let mic = s.helper.mic {
-                            Picker("Android phone's microphone", selection: Binding(get: { CallAudioRows.micChoice(mic) }, set: { model.setPhoneMic($0) })) {
-                                Text("Off during calls").tag("auto")
-                                Text("Muted").tag("mute")
-                                Text("On").tag("open")
+                    // Call audio choices removed (owner, 2026-12-16): the Android phone's mic is muted automatically
+                    // during bridged calls. Only what needs the owner's hand is shown.
+                    if s.helper.state != "running" || CallAudioRows.microphoneDenied() {
+                        Section {
+                            if s.helper.state != "running" {
+                                Label("Call audio helper is stopped", systemImage: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(.orange)
+                                    .accessibilityIdentifier("link.audioHelper")
                             }
-                            .disabled(!model.linkState.isConnected)
-                            .accessibilityIdentifier("link.phoneMic")
-                        } else if CallAudioRows.showsMicToggle(s), let on = s.helper.micMute {
-                            Toggle("Mute the Android phone's microphone", isOn: Binding(get: { on }, set: { model.setPhoneMicMute($0) }))
-                                .tint(.green).disabled(!model.linkState.isConnected)
+                            if CallAudioRows.microphoneDenied(), let url = URL(string: UIApplication.openSettingsURLString) {
+                                Link("Allow the microphone in Settings", destination: url).foregroundStyle(.red)
+                            }
                         }
-                        if CallAudioRows.microphoneDenied(), let url = URL(string: UIApplication.openSettingsURLString) {
-                            Link("Allow the microphone in Settings", destination: url).foregroundStyle(.red)
-                        }
-                    } header: {
-                        Text("Call audio")
                     }
                 }
 
@@ -159,12 +154,6 @@ struct LinkView: View {
                 Section {
                     Button("Sync everything again") { model.requestSync(full: true) }.disabled(!model.linkState.isConnected)
                     NavigationLink("Advanced") { AdvancedLinkView() }
-                    if model.isPaired {
-                        Button("Pair again") { scanning = true }
-                            .accessibilityIdentifier("link.pairAgain")
-                        Button("Unpair", role: .destructive) { confirmUnpair = true }
-                            .accessibilityIdentifier("link.unpair")
-                    }
                 }
                 #if DEBUG
                 DeveloperSection()
@@ -214,9 +203,9 @@ struct LinkView: View {
                 }
                 .environment(\.appModel, AppModel.shared)
             }
-            .confirmationDialog("Forget the Android phone and delete synced data from this iPhone?", isPresented: $confirmUnpair,
+            .confirmationDialog("Lose your twin? This forgets the Android phone and deletes synced data from this iPhone.", isPresented: $confirmUnpair,
                                 titleVisibility: .visible) {
-                Button("Unpair", role: .destructive) { model.unpair() }
+                Button("Lose Your Twin", role: .destructive) { model.unpair() }
             }
         }
     }
@@ -230,6 +219,44 @@ struct LinkView: View {
         case .unauthorized: String(localized: "Allow Bluetooth for Twin in Settings")
         case .unpaired: String(localized: "Not paired")
         }
+    }
+}
+
+/// Find Your Twin (pair again, green) / Lose Your Twin (unpair, red) under the peer row. Find only while the twin is
+/// out of reach: a connected pair has nothing to find (owner, 2026-12-16).
+private struct TwinButtons: View {
+    let connected: Bool
+    let find: () -> Void
+    let lose: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if !connected {
+                pill("Find Your Twin", "sparkle.magnifyingglass", .green, find)
+                    .accessibilityIdentifier("link.pairAgain")
+                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+            }
+            pill("Lose Your Twin", "heart.slash.fill", .red, lose)
+                .accessibilityIdentifier("link.unpair")
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: connected)
+        .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 12, trailing: 16))
+        .listRowSeparator(.hidden)
+    }
+
+    private func pill(_ title: LocalizedStringKey, _ icon: String, _ tint: Color, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .foregroundStyle(tint)
+                .background(tint.opacity(0.15), in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -352,7 +379,7 @@ private struct SetupGuideSection: View {
                 }
 
                 Button(action: scan) {
-                    Label("Scan Pairing Code", systemImage: "qrcode.viewfinder")
+                    Label("Find Your Twin", systemImage: "qrcode.viewfinder")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.black)
                         .multilineTextAlignment(.center)

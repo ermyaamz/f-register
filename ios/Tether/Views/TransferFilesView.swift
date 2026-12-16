@@ -1,3 +1,4 @@
+import Perception
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
@@ -5,38 +6,40 @@ import TetherCore
 
 /// Link › Transfer Files (owner, 2026-12-13): the Galaxy's photos, videos and Download folder, and sending from this
 /// iPhone to the Galaxy, over Wi-Fi with no internet (see `FilesExtension`).
+/// v17 (owner, 2026-12-16): always in selection mode (tap to pick, Transfer at the top right), no share menu at the top,
+/// a two-step hotspot guide, and an in-page progress card and toast instead of alerts.
 struct TransferFilesView: View {
     @Environment(\.appModel) private var model
     @StateObject private var ft = FileTransfer()
     @State private var kind: FileTransfer.Kind = .image
-    @State private var selecting = false
     @State private var selected: Set<String> = []
     @State private var pickPhotos = false
     @State private var pickFiles = false
     @State private var picked: [PhotosPickerItem] = []
+    @State private var toastTask: Task<Void, Never>?
+    @State private var toast: (text: String, error: Bool)?
 
-    var body: some View {
+    var body: some View { WithPerceptionTracking { page } }
+
+    private var page: some View {
         content
             .navigationTitle("Transfer Files")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if ft.phase == .ready {
                     ToolbarItem(placement: .navigationBarTrailing) {
-                        Menu {
-                            Button { pickPhotos = true } label: { Label("Photos & Videos", systemImage: "photo.on.rectangle") }
-                            Button { pickFiles = true } label: { Label("Files", systemImage: "folder") }
-                        } label: {
-                            Label("Send to Galaxy", systemImage: "square.and.arrow.up")
+                        Button(action: transfer) {
+                            Text(selected.isEmpty ? "Transfer" : "Transfer (\(selected.count))").fontWeight(.semibold)
                         }
-                        .disabled(ft.busy != nil)
-                    }
-                    ToolbarItem(placement: .navigationBarLeading) {
-                        Button(selecting ? "Cancel" : "Select") { selecting.toggle(); selected = [] }
-                            .disabled(ft.items.isEmpty)
+                        .disabled(selected.isEmpty || ft.busy != nil)
+                        .accessibilityIdentifier("transfer.go")
                     }
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+            .overlay(alignment: .top) { toastView }
+            .animation(.spring(response: 0.38, dampingFraction: 0.86), value: ft.busy != nil)
+            .animation(.spring(response: 0.38, dampingFraction: 0.86), value: toast?.text)
             .photosPicker(isPresented: $pickPhotos, selection: $picked, maxSelectionCount: 30, matching: .any(of: [.images, .videos]))
             .fileImporter(isPresented: $pickFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
                 guard case .success(let urls) = r else { return }
@@ -58,8 +61,14 @@ struct TransferFilesView: View {
                 }
             }
             .task { if ft.base == nil { await ft.connect(model) } }
-            .alert(ft.notice ?? "", isPresented: Binding(get: { ft.notice != nil }, set: { if !$0 { ft.notice = nil } })) {
-                Button("OK", role: .cancel) {}
+            // Back from Settings › Wi-Fi: try again on its own.
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                if ft.phase == .noNetwork { Task { await ft.connect(model) } }
+            }
+            .onReceive(ft.$notice) { n in
+                guard let n else { return }
+                ft.notice = nil
+                show(n, error: ft.noticeIsError)
             }
     }
 
@@ -80,36 +89,106 @@ struct TransferFilesView: View {
         }
     }
 
-    private func message(_ icon: String, _ title: LocalizedStringKey, _ text: String, retry: Bool = true) -> some View {
+    private func message(_ icon: String, _ title: LocalizedStringKey, _ text: String) -> some View {
         VStack(spacing: 14) {
             Image(systemName: icon).font(.system(size: 40)).foregroundStyle(.secondary)
             Text(title).font(.title3.weight(.semibold))
             Text(verbatim: text).multilineTextAlignment(.center).foregroundStyle(.secondary)
-            if retry { Button("Try Again") { Task { await ft.connect(model) } }.buttonStyle(.borderedProminent) }
-        }
-        .padding(32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var noNetwork: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "wifi.exclamationmark").font(.system(size: 40)).foregroundStyle(.secondary)
-            Text("Join the Galaxy's Wi-Fi").font(.title3.weight(.semibold))
-            Text("Files go over Wi-Fi (no internet needed). Put both phones on the same Wi-Fi, or turn on the Galaxy's hotspot and join it in Settings › Wi-Fi on this iPhone.")
-                .multilineTextAlignment(.center).foregroundStyle(.secondary)
-            Button { model.setNet("hotspot", on: true) } label: { Label("Turn On Galaxy Hotspot", systemImage: "personalhotspot") }
-                .buttonStyle(.bordered)
-            Button { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } } label: {
-                Label("Open Settings", systemImage: "gear")
-            }
-            .buttonStyle(.bordered)
             Button("Try Again") { Task { await ft.connect(model) } }.buttonStyle(.borderedProminent)
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+}
 
-    private var browser: some View {
+// MARK: - No shared Wi-Fi: two steps
+
+extension TransferFilesView {
+    fileprivate var noNetwork: some View {
+        let on = model.net?.hotspot == true
+        let turning = model.netPending == "hotspot"
+        return ScrollView {
+            VStack(spacing: 18) {
+                Image(systemName: "wifi.exclamationmark").font(.system(size: 44)).foregroundStyle(.secondary).padding(.top, 24)
+                Text("Connect the Phones").font(.title3.weight(.semibold))
+                Text("Files go over Wi-Fi, no internet needed.")
+                    .multilineTextAlignment(.center).foregroundStyle(.secondary)
+                VStack(spacing: 10) {
+                    TransferStep(number: 1, title: on ? "Android's Hotspot Is On" : "Turn On Android's Hotspot",
+                                 icon: "personalhotspot", done: on, working: turning) {
+                        model.setNet("hotspot", on: true)
+                    }
+                    .disabled(on || turning || !model.linkState.isConnected)
+                    .accessibilityIdentifier("transfer.hotspot")
+                    TransferStep(number: 2, title: "Join It in iPhone Wi-Fi", icon: "wifi", done: false, working: false,
+                                 action: Self.openWiFiSettings)
+                        .accessibilityIdentifier("transfer.wifi")
+                }
+                .animation(.spring(response: 0.35, dampingFraction: 0.85), value: on)
+                .animation(.spring(response: 0.35, dampingFraction: 0.85), value: turning)
+                Button { Task { await ft.connect(model) } } label: {
+                    Text("Try Again").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 4)
+                }
+                .buttonStyle(.borderedProminent)
+                Text("Already on the same Wi-Fi? Just tap Try Again.")
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+            .padding(24)
+        }
+    }
+
+    /// Settings › Wi-Fi itself (not Twin's page in Settings); Settings' main page where that link is refused.
+    static func openWiFiSettings() {
+        let app = UIApplication.shared
+        guard let wifi = URL(string: "App-Prefs:WIFI") else { return }
+        app.open(wifi) { ok in
+            if !ok, let root = URL(string: "App-Prefs:") { app.open(root) }
+        }
+    }
+}
+
+private struct TransferStep: View {
+    let number: Int
+    let title: LocalizedStringKey
+    let icon: String
+    let done: Bool
+    let working: Bool
+    let action: () -> Void
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                ZStack {
+                    Circle().fill(done ? Color.green : Color.accentColor.opacity(0.15))
+                    if done {
+                        Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                            .transition(.scale.combined(with: .opacity))
+                    } else {
+                        Text(verbatim: "\(number)").font(.subheadline.weight(.bold)).foregroundStyle(Color.accentColor)
+                    }
+                }
+                .frame(width: 30, height: 30)
+                Label(title, systemImage: icon)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(done ? Color.secondary : Color.primary)
+                Spacer(minLength: 0)
+                if working { ProgressView() }
+                else if !done { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 14)
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .opacity(enabled || done ? 1 : 0.5)
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Browser: tap to pick, Transfer at the top right
+
+extension TransferFilesView {
+    fileprivate var browser: some View {
         VStack(spacing: 0) {
             Picker("Kind", selection: $kind) {
                 ForEach(FileTransfer.Kind.allCases) { Text($0.title).tag($0) }
@@ -123,7 +202,7 @@ struct TransferFilesView: View {
                     .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if kind == .file {
                 List(ft.items) { i in
-                    fileRow(i).contentShape(Rectangle()).onTapGesture { tap(i) }
+                    fileRow(i).contentShape(Rectangle()).onTapGesture { toggle(i) }
                         .onAppear { if i == ft.items.last { Task { await ft.more() } } }
                 }
                 .listStyle(.plain)
@@ -132,7 +211,8 @@ struct TransferFilesView: View {
                 ScrollView {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
                         ForEach(ft.items) { i in
-                            tile(i).onTapGesture { tap(i) }
+                            TransferTile(url: ft.thumb(i), duration: i.dur.map(Self.duration), picked: selected.contains(i.id))
+                                .onTapGesture { toggle(i) }
                                 .onAppear { if i == ft.items.last { Task { await ft.more() } } }
                         }
                     }
@@ -143,35 +223,12 @@ struct TransferFilesView: View {
         }
     }
 
-    private func tile(_ i: FileTransfer.Item) -> some View {
-        Color(.secondarySystemFill)
-            .aspectRatio(1, contentMode: .fit)
-            .overlay {
-                AsyncImage(url: ft.thumb(i)) { img in img.resizable().scaledToFill() } placeholder: { Color.clear }
-            }
-            .clipped()
-            .overlay(alignment: .bottomTrailing) {
-                if let d = i.dur {
-                    Text(verbatim: Self.duration(d)).font(.caption2.weight(.semibold)).foregroundStyle(.white)
-                        .shadow(radius: 2).padding(5)
-                }
-            }
-            .overlay(alignment: .topTrailing) {
-                if selecting {
-                    Image(systemName: selected.contains(i.id) ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 22)).foregroundStyle(.white, selected.contains(i.id) ? Color.accentColor : .clear)
-                        .shadow(radius: 2).padding(5)
-                }
-            }
-            .contentShape(Rectangle())
-    }
-
-    private func fileRow(_ i: FileTransfer.Item) -> some View {
-        HStack(spacing: 12) {
-            if selecting {
-                Image(systemName: selected.contains(i.id) ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 22)).foregroundStyle(selected.contains(i.id) ? Color.accentColor : .secondary)
-            }
+    fileprivate func fileRow(_ i: FileTransfer.Item) -> some View {
+        let on = selected.contains(i.id)
+        return HStack(spacing: 12) {
+            Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 22)).foregroundStyle(on ? Color.accentColor : Color.secondary)
+                .animation(.spring(response: 0.25, dampingFraction: 0.7), value: on)
             Image(systemName: "doc.fill").font(.system(size: 26)).foregroundStyle(.secondary).frame(width: 34)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: i.name).lineLimit(1)
@@ -184,40 +241,117 @@ struct TransferFilesView: View {
         .padding(.vertical, 2)
     }
 
-    private func tap(_ i: FileTransfer.Item) {
+    fileprivate func toggle(_ i: FileTransfer.Item) {
         guard ft.busy == nil else { return }
-        if selecting {
-            if selected.contains(i.id) { selected.remove(i.id) } else { selected.insert(i.id) }
-        } else {
-            Task { await ft.receive([i]) }
-        }
+        if selected.contains(i.id) { selected.remove(i.id) } else { selected.insert(i.id) }
+        UISelectionFeedbackGenerator().selectionChanged()
     }
 
-    @ViewBuilder private var bottomBar: some View {
-        if let b = ft.busy {
-            VStack(spacing: 6) {
-                Text(verbatim: b).font(.subheadline).lineLimit(1)
-                ProgressView(value: ft.progress)
-            }
-            .padding(14)
-            .background(.bar)
-        } else if selecting && !selected.isEmpty {
-            Button {
-                let list = ft.items.filter { selected.contains($0.id) }
-                selecting = false; selected = []
-                Task { await ft.receive(list) }
-            } label: {
-                Text(kind == .file ? "Receive \(selected.count)" : "Save \(selected.count) to iPhone")
-                    .font(.headline).frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .padding(14)
-            .background(.bar)
-        }
+    fileprivate func transfer() {
+        let list = ft.items.filter { selected.contains($0.id) }
+        guard !list.isEmpty, ft.busy == nil else { return }
+        selected = []
+        Task { await ft.receive(list) }
     }
 
     static func duration(_ ms: Int64) -> String {
         let s = Int(ms / 1000)
         return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+    }
+}
+
+/// One photo or video: the Galaxy's thumbnail, its length, and a Photos-like pick mark.
+private struct TransferTile: View {
+    let url: URL?
+    let duration: String?
+    let picked: Bool
+
+    var body: some View {
+        Color(.secondarySystemFill)
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.2))) { phase in
+                    if let img = phase.image { img.resizable().scaledToFill().transition(.opacity) } else { Color.clear }
+                }
+            }
+            .clipped()
+            .overlay { if picked { Color.white.opacity(0.22) } }
+            .overlay(alignment: .bottomLeading) {
+                if let duration {
+                    Text(verbatim: duration).font(.caption2.weight(.semibold)).foregroundStyle(.white)
+                        .shadow(radius: 2).padding(5)
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                ZStack {
+                    Circle().strokeBorder(.white, lineWidth: 1.5).background(Circle().fill(picked ? Color.accentColor : Color.black.opacity(0.15)))
+                    if picked { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white) }
+                }
+                .frame(width: 22, height: 22)
+                .shadow(color: .black.opacity(0.25), radius: 2)
+                .scaleEffect(picked ? 1 : 0.9)
+                .padding(5)
+            }
+            .scaleEffect(picked ? 0.94 : 1)
+            .animation(.spring(response: 0.28, dampingFraction: 0.72), value: picked)
+            .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Progress card, send pill, toast
+
+extension TransferFilesView {
+    @ViewBuilder fileprivate var bottomBar: some View {
+        if let b = ft.busy {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(verbatim: b).font(.subheadline.weight(.medium)).lineLimit(1)
+                }
+                ProgressView(value: ft.progress).tint(.accentColor)
+            }
+            .padding(14)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(.horizontal, 14).padding(.bottom, 8)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if ft.phase == .ready {
+            Menu {
+                Button { pickPhotos = true } label: { Label("Photos & Videos", systemImage: "photo.on.rectangle") }
+                Button { pickFiles = true } label: { Label("Files", systemImage: "folder") }
+            } label: {
+                Label("Send from iPhone", systemImage: "arrow.up.circle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(.regularMaterial, in: Capsule())
+            }
+            .padding(.bottom, 8)
+            .accessibilityIdentifier("transfer.send")
+            .transition(.opacity)
+        }
+    }
+
+    @ViewBuilder fileprivate var toastView: some View {
+        if let t = toast {
+            Label(t.text, systemImage: t.error ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(t.error ? Color.red : Color.green)
+                .lineLimit(2)
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .background(.regularMaterial, in: Capsule())
+                .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
+                .padding(.top, 8).padding(.horizontal, 20)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .onTapGesture { toast = nil }
+        }
+    }
+
+    fileprivate func show(_ text: String, error: Bool) {
+        toastTask?.cancel()
+        toast = (text, error)
+        if !error { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+        toastTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: error ? 4_000_000_000 : 2_200_000_000)
+            if !Task.isCancelled { toast = nil }
+        }
     }
 }

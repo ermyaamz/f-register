@@ -134,7 +134,7 @@ struct ContactsView: View {
     /// letter (ا ب پ …, sorted the Persian way; owner 2026-12-13: titled, but not in the index on the right).
     private var sections: [ContactSection] {
         let contacts = filtered
-        if search.isEmpty, let c = ContactsView.cache, c.rev == model.dataRev { return c.list }
+        if search.isEmpty, let c = ContactsView.cache, c.rev == model.contactsRev { return c.list }
         let groups = Dictionary(grouping: contacts) { ContactsView.sectionKey($0.name) }
         let fa = Locale(identifier: "fa")
         let list = groups.keys.sorted(by: ContactsView.keyOrder).map { k -> ContactSection in
@@ -145,7 +145,7 @@ struct ContactsView: View {
             }
             return (key: k, contacts: sorted)
         }
-        if search.isEmpty { ContactsView.cache = (model.dataRev, list) }
+        if search.isEmpty { ContactsView.cache = (model.contactsRev, list) }
         return list
     }
 

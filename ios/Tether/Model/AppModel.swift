@@ -92,8 +92,29 @@ final class AppModel {
     private(set) var linkState: TetherLink.State = .unpaired
     /// Every change bumps `dataRev`, which keys the caches below (conversations, threads, unread) so a render does not
     /// regroup thousands of texts.
-    private(set) var data: Snapshot { didSet { dataRev &+= 1 } }
+    private(set) var data: Snapshot {
+        didSet {
+            dataRev &+= 1
+            // v17: finer keys, so a draft, a SIM choice or a status write no longer regroups every text and re-sorts
+            // every contact (the half-second freeze on a contact swipe, the tick when leaving a conversation).
+            let contactsChanged = !Self.same(oldValue.contacts, data.contacts)
+            if contactsChanged { contactsRev &+= 1 }
+            if contactsChanged || !Self.same(oldValue.sms, data.sms) || oldValue.readUpTo != data.readUpTo { textsRev &+= 1 }
+            if !Self.same(oldValue.recents, data.recents) || oldValue.recentsSeenUpTo != data.recentsSeenUpTo
+                || oldValue.lists != data.lists { recentsRev &+= 1 }
+        }
+    }
     @PerceptionIgnored private(set) var dataRev = 0
+    /// Texts, what was read, or contacts (names decide Spam) changed: keys the conversation, unread and Spam caches.
+    @PerceptionIgnored private(set) var textsRev = 0
+    /// The contacts changed: keys the Contacts tab's sections.
+    @PerceptionIgnored private(set) var contactsRev = 0
+    /// Recents, when they were last seen, or the block lists changed: keys the missed-call badge.
+    @PerceptionIgnored private(set) var recentsRev = 0
+    /// The same array storage (copy-on-write: any change to it makes a new buffer, since `didSet` keeps the old value).
+    private static func same<T>(_ a: [T], _ b: [T]) -> Bool {
+        a.count == b.count && a.withUnsafeBufferPointer { pa in b.withUnsafeBufferPointer { pb in pa.baseAddress == pb.baseAddress } }
+    }
     /// The Android phone's status lives apart from `data`: a battery / signal push then redraws only the views that show it.
     private(set) var statusNow: StatusBody? { didSet { syncSims() } }
     var status: StatusBody? { statusNow }
@@ -246,7 +267,7 @@ final class AppModel {
     /// Grouped once per change of `data` (reading `data` keeps views observing it).
     private var grouped: (list: [Conversation], byThread: [Int64: [Sms]], byKey: [String: Int64]) {
         let d = data
-        if let c = convCache, c.rev == dataRev { return (c.list, c.byThread, c.byKey) }
+        if let c = convCache, c.rev == textsRev { return (c.list, c.byThread, c.byKey) }
         var byThread: [Int64: [Sms]] = [:]
         var byKey: [String: Int64] = [:]
         for m in d.sms {
@@ -261,7 +282,7 @@ final class AppModel {
             let unread = msgs.filter { $0.incoming && !$0.read && $0.id > seen }.count
             return Conversation(thread: thread, address: last.addr, last: last, unread: unread)
         }.sorted { $0.last.date > $1.last.date }
-        convCache = (dataRev, list, byThread, byKey)
+        convCache = (textsRev, list, byThread, byKey)
         return (list, byThread, byKey)
     }
 
@@ -270,10 +291,10 @@ final class AppModel {
     /// Unread texts outside Spam (Spam's never count, as on the iPhone).
     var unreadTotal: Int {
         let list = grouped.list
-        if let u = unreadCache, u.rev == dataRev, u.spam == SpamFilter.rev { return u.n }
+        if let u = unreadCache, u.rev == textsRev, u.spam == SpamFilter.rev { return u.n }
         let written = writtenThreads
         let n = list.reduce(0) { $0 + ($1.unread > 0 && !isSpam($1, written: written) ? $1.unread : 0) }
-        unreadCache = (dataRev, SpamFilter.rev, n)
+        unreadCache = (textsRev, SpamFilter.rev, n)
         return n
     }
 
@@ -281,19 +302,19 @@ final class AppModel {
     /// asked for each conversation several times per redraw).
     var spamThreads: Set<Int64> {
         let list = grouped.list
-        if let s = spamCache, s.rev == dataRev, s.spam == SpamFilter.rev { return s.set }
+        if let s = spamCache, s.rev == textsRev, s.spam == SpamFilter.rev { return s.set }
         let written = writtenThreads
         let set = Set(list.lazy.filter { self.isSpam($0, written: written) }.map(\.thread))
-        spamCache = (dataRev, SpamFilter.rev, set)
+        spamCache = (textsRev, SpamFilter.rev, set)
         return set
     }
 
     /// Threads the owner has sent a text in (a real conversation, never spam).
     var writtenThreads: Set<Int64> {
         let d = data
-        if let w = writtenCache, w.rev == dataRev { return w.set }
+        if let w = writtenCache, w.rev == textsRev { return w.set }
         let s = Set(d.sms.lazy.filter { $0.box == 2 }.map(\.thread))
-        writtenCache = (dataRev, s)
+        writtenCache = (textsRev, s)
         return s
     }
 
@@ -317,11 +338,11 @@ final class AppModel {
     /// blocked numbers never count).
     var missedCount: Int {
         let recents = data.recents   // read first: views that show the badge follow the data
-        if let m = missedCache, m.rev == dataRev { return m.n }
+        if let m = missedCache, m.rev == recentsRev { return m.n }
         let seen = data.recentsSeenUpTo ?? (recents.map(\.id).max() ?? 0)
         let lists = blockLists
         let n = recents.filter { $0.type == 3 && $0.id > seen && !lists.isBlocked($0.num) }.count
-        missedCache = (dataRev, n)
+        missedCache = (recentsRev, n)
         return n
     }
     /// The tab bar asks on every redraw; the recents list can be thousands long.
@@ -386,7 +407,7 @@ final class AppModel {
     }
 
     func markRead(thread: Int64) {
-        let newest = data.sms.filter { $0.thread == thread }.map(\.id).max() ?? 0
+        let newest = messages(thread: thread).lazy.map(\.id).max() ?? 0   // the cached grouping, not every text
         if (data.readUpTo[thread] ?? 0) < newest {
             data.readUpTo[thread] = newest
             // Read here means read everywhere: the Android phone and the other device follow.
@@ -494,7 +515,9 @@ final class AppModel {
 
     func draft(for address: String) -> String { data.drafts[PhoneNumber.matchKey(address)] ?? "" }
     func setDraft(_ text: String, for address: String) {
-        data.drafts[PhoneNumber.matchKey(address)] = text.isEmpty ? nil : text
+        let key = PhoneNumber.matchKey(address), value: String? = text.isEmpty ? nil : text
+        guard data.drafts[key] != value else { return }   // leaving a conversation without typing changes nothing
+        data.drafts[key] = value
         persist()
     }
 
@@ -502,7 +525,7 @@ final class AppModel {
     /// another SIM, and calls to the number with SIM for calls on Phone's default take it as before (see TextSim).
     func setPreferredSim(_ sub: Int?, for address: String) {
         let key = PhoneNumber.matchKey(address)
-        guard !key.isEmpty else { return }
+        guard !key.isEmpty, data.threadSim[key] != sub || data.textSim?[key] != sub else { return }
         data.threadSim[key] = sub
         var texts = data.textSim ?? [:]
         texts[key] = sub

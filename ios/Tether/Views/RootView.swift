@@ -158,8 +158,11 @@ struct LinkDotsTabBar: View {
                 .modifier(BarBackground())
                 .padding(.horizontal, 10)
                 .padding(.bottom, 2)
+                // v17: slides back instead of popping in (the tick when leaving a conversation).
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .animation(.spring(response: 0.3, dampingFraction: 0.9), value: hidden)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboard = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = false }
     }
@@ -229,7 +232,19 @@ struct EdgeBackInstaller: UIViewRepresentable {
             g.cancelsTouchesInView = false
             window.addGestureRecognizer(g)
             pan = g
+            let nc = NotificationCenter.default
+            observers = [
+                nc.addObserver(forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main) { [weak self] _ in self?.keyboardUp = true },
+                nc.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] _ in self?.keyboardUp = false },
+            ]
         }
+
+        private var observers: [NSObjectProtocol] = []
+        /// The keyboard is on screen: it lives in its own window, so the page's picture is taken of the whole screen
+        /// and the keyboard hidden at once, and it slides away with the page (v17: it stayed put and glitched).
+        private var keyboardUp = false
+        /// What had the keyboard, given it back when the swipe is cancelled.
+        private weak var responder: UIResponder?
 
         private var stage: UIView?, top: UIView?, under: UIView?, dim: UIView?
 
@@ -257,6 +272,11 @@ struct EdgeBackInstaller: UIViewRepresentable {
                         Router.shared.back()
                         // Let SwiftUI draw the tab before taking the picture away.
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { self.finish(fade: true) }
+                    } else if let r = self.responder {
+                        self.responder = nil
+                        _ = r.becomeFirstResponder()
+                        // The real keyboard slides up over its own picture; the picture goes once it is there.
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.finish(fade: false) }
                     } else {
                         self.finish(fade: false)
                     }
@@ -267,7 +287,14 @@ struct EdgeBackInstaller: UIViewRepresentable {
 
         private func begin(in w: UIWindow) {
             finish(fade: false)
-            guard let prev = Router.shared.previousTab, let current = w.snapshotView(afterScreenUpdates: false) else { return }
+            responder = nil
+            let withKeyboard = keyboardUp
+            let shot = withKeyboard ? w.screen.snapshotView(afterScreenUpdates: false) : w.snapshotView(afterScreenUpdates: false)
+            guard let prev = Router.shared.previousTab, let current = shot else { return }
+            if withKeyboard {
+                responder = UIResponder.edgeBackFirstResponder()
+                UIView.performWithoutAnimation { w.endEditing(true) }
+            }
             let stage = UIView(frame: w.bounds)
             stage.backgroundColor = .black
             let under: UIView
@@ -694,5 +721,16 @@ extension View {
     func onTabShown(_ tab: Router.Tab, _ action: @escaping () -> Void) -> some View {
         onAppear { if Router.shared.tab == tab { action() } }
             .onChangeCompat(of: Router.shared.tab) { t in if t == tab { action() } }
+    }
+}
+
+private extension UIResponder {
+    static weak var edgeBackFound: UIResponder?
+    @objc func edgeBackCapture(_ sender: Any?) { UIResponder.edgeBackFound = self }
+    /// The view that has the keyboard (the responder chain answers an action sent to nil).
+    static func edgeBackFirstResponder() -> UIResponder? {
+        edgeBackFound = nil
+        UIApplication.shared.sendAction(#selector(edgeBackCapture(_:)), to: nil, from: nil, for: nil)
+        return edgeBackFound
     }
 }

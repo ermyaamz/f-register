@@ -388,3 +388,20 @@
 /* Link › Messages › SIM for texts */
 "SIM for texts" = "سیم‌کارت پیامک‌ها";
 "A new message starts on this SIM. A conversation starts on the SIM its other side last wrote to, so a reply goes out on the SIM the text came in on, or on the SIM you chose in that conversation. Phone's default: the Android phone's default for texts." = "پیام جدید با این سیم‌کارت شروع می‌شود. هر گفتگو با همان سیم‌کارتی شروع می‌شود که طرف مقابل آخرین بار به آن پیام داده است؛ یعنی پاسخ با همان سیم‌کارتی می‌رود که پیام با آن رسیده، یا با سیم‌کارتی که خودتان در همان گفتگو انتخاب کرده‌اید. «پیش‌فرض گوشی» یعنی سیم‌کارت پیش‌فرض پیامک در گوشی اندروید.";
+
+/* v17: Link › Twin, Transfer Files */
+"Find Your Twin" = "دوقلوتو پیدا کن";
+"Lose Your Twin" = "جدا شدن از دوقلو";
+"Lose your twin? This forgets the Android phone and deletes synced data from this iPhone." = "از دوقلوت جدا می‌شی؟ گوشی اندروید فراموش می‌شه و داده‌های همگام‌شده از این آیفون پاک می‌شن.";
+"Call audio helper is stopped" = "کمک‌کار صدای تماس متوقف است";
+"Transfer Files" = "انتقال فایل";
+"Transfer" = "انتقال";
+"Transfer (%lld)" = "انتقال (%lld)";
+"Connect the Phones" = "گوشی‌ها را به هم وصل کن";
+"Files go over Wi-Fi, no internet needed." = "فایل‌ها از Wi-Fi می‌روند، اینترنت لازم نیست.";
+"Turn On Android's Hotspot" = "هات‌اسپات اندروید را روشن کن";
+"Android's Hotspot Is On" = "هات‌اسپات اندروید روشن است";
+"Join It in iPhone Wi-Fi" = "در Wi-Fi آیفون به آن وصل شو";
+"Already on the same Wi-Fi? Just tap Try Again." = "روی یک Wi-Fi هستید؟ فقط «دوباره امتحان کن» را بزن.";
+"Try Again" = "دوباره امتحان کن";
+"Send from iPhone" = "ارسال از آیفون";

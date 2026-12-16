@@ -55,6 +55,9 @@ final class FilesExtension: TetherExtension {
     @Published var busy: String?
     @Published var progress: Double = 0
     @Published var notice: String?
+    /// The notice is a failure (red toast), not a success.
+    @Published var noticeIsError = false
+    private func fail(_ e: Error) { noticeIsError = true; notice = e.localizedDescription }
 
     private(set) var base: URL?
     private var token = ""
@@ -113,15 +116,15 @@ final class FilesExtension: TetherExtension {
             busy = list.count == 1 ? String(localized: "Receiving \(i.name)") : String(localized: "Receiving \(n + 1) of \(list.count)")
             progress = 0
             guard let u = url("file", ["kind": k.rawValue, "id": i.id]) else { break }
-            do { got.append(try await download(u, name: i.name)) } catch { notice = error.localizedDescription; break }
+            do { got.append(try await download(u, name: i.name)) } catch { fail(error); break }
         }
         busy = nil
         guard !got.isEmpty else { return }
         if k == .file { share(got); return }
         do {
             try await saveToPhotos(got, video: k == .video)
-            notice = got.count == 1 ? String(localized: "Saved to Photos") : String(localized: "\(got.count) saved to Photos")
-        } catch { notice = error.localizedDescription; share(got) }
+            noticeIsError = false; notice = got.count == 1 ? String(localized: "Saved to Photos") : String(localized: "\(got.count) saved to Photos")
+        } catch { fail(error); share(got) }
     }
 
     private func download(_ u: URL, name: String) async throws -> URL {
@@ -182,12 +185,12 @@ final class FilesExtension: TetherExtension {
             busy = files.count == 1 ? String(localized: "Sending \(f.lastPathComponent)") : String(localized: "Sending \(n + 1) of \(files.count)")
             progress = 0
             guard let u = url("upload", ["name": f.lastPathComponent]) else { break }
-            do { try await upload(f, to: u); sent += 1 } catch { notice = error.localizedDescription; break }
+            do { try await upload(f, to: u); sent += 1 } catch { fail(error); break }
             try? FileManager.default.removeItem(at: f.deletingLastPathComponent())
         }
         busy = nil
         if sent > 0 {
-            notice = sent == 1 ? String(localized: "Sent to the Galaxy") : String(localized: "\(sent) sent to the Galaxy")
+            noticeIsError = false; notice = sent == 1 ? String(localized: "Sent to the Galaxy") : String(localized: "\(sent) sent to the Galaxy")
             if kind != .file { await reload() }
         }
     }

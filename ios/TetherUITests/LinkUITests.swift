@@ -15,7 +15,7 @@ final class LinkUITests: TetherUITestCase {
             XCTAssertTrue(toggle.isEnabled, "\(s) is off while linked")
         }
         scrollTo(app.switches["Share VPN"])
-        XCTAssertTrue(scrollTo(element("link.audioHelper")).label.contains("Audio helper"))
+        XCTAssertFalse(element("link.phoneMic").exists, "the call audio choices are gone (automatic mute)")
         scrollTo(app.switches["Show calls in the Phone app"])
         scrollTo(element("link.blocked"))
         scrollTo(element("link.log"))
@@ -74,8 +74,9 @@ final class LinkUITests: TetherUITestCase {
     func testCallAudioSection() {
         launch()
         openTab("Link")
-        XCTAssertTrue(scrollTo(element("link.audioHelper")).label.contains("Audio helper"))
-        scrollTo(element("link.phoneMic"))
+        XCTAssertFalse(element("link.phoneMic").exists)
+        XCTAssertTrue(element("link.unpair").exists, "Lose Your Twin sits under the phone's row")
+        tap(scrollTo(element("link.list").buttons["Advanced"]))
         XCTAssertTrue(scrollTo(button("Run call-audio self-test")).isEnabled)
     }
 

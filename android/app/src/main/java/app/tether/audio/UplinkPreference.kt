@@ -34,7 +34,7 @@ internal class UplinkPreference(private val prefs: SharedPreferences) {
 
     /** Forgets the manual choice and the self-test's choice: the helper's own order (`dbg.sh inject auto`). */
     fun reset() {
-        prefs.edit().remove(OVERRIDE).remove(RECOMMENDED).apply()
+        prefs.edit().remove(OVERRIDE).remove(RECOMMENDED).remove(PENDING).apply()
     }
 
     fun rememberSelfTest(value: String?) {
@@ -46,10 +46,16 @@ internal class UplinkPreference(private val prefs: SharedPreferences) {
      * A call in Automatic whose injection the helper switched away from a track that was stuck or taken too slowly
      * (stats `injectSwitched` "old → new: why") to one that carried the iPhone's voice: the next calls start with that
      * one, as after a self-test (#104: a Xiaomi took `intercept` at ~14.8 kHz, the far end heard nothing).
+     * v17: only after the same switch in two calls in a row: one odd call no longer sets the method for all later ones.
      */
     fun learnFromCall(stats: org.json.JSONObject) {
-        learned(selection, stats.optString("injectSwitched").ifEmpty { null }, stats.optString("inject").ifEmpty { null },
-            stats.optInt("uplinkSpeechFrames", -1))?.let { prefs.edit().putString(RECOMMENDED, it.wire).apply() }
+        val to = learned(selection, stats.optString("injectSwitched").ifEmpty { null }, stats.optString("inject").ifEmpty { null },
+            stats.optInt("uplinkSpeechFrames", -1))
+        when {
+            to == null -> if (prefs.contains(PENDING)) prefs.edit().remove(PENDING).apply()
+            prefs.getString(PENDING, null) == to.wire -> prefs.edit().putString(RECOMMENDED, to.wire).remove(PENDING).apply()
+            else -> prefs.edit().putString(PENDING, to.wire).apply()
+        }
     }
 
     companion object {
@@ -61,6 +67,7 @@ internal class UplinkPreference(private val prefs: SharedPreferences) {
         }
 
         private const val OVERRIDE = "inject_override"
+        private const val PENDING = "inject_learning"
         // Older versions stored both their self-test and ADB preference here.
         private const val RECOMMENDED = "inject"
     }

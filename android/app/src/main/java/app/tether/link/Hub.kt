@@ -58,6 +58,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         const val PREF_MIC_MUTE = "phone_mic_mute"
         /** "This phone's microphone during bridged calls": MicPath.Setting auto (default) | mute | open (issue #2). */
         const val PREF_MIC = "phone_mic"
+        const val PREF_AUDIO_RESET_17 = "audio_reset_17"
         const val PREF_CALL_SCREEN = "call_screen_bridged"
         /** Settings › "Samsung call forwarding" (issue #34, off by default): the helper may use Samsung's call-forwarding mode. */
         const val PREF_CALL_FWD = "call_fwd_allowed"
@@ -74,6 +75,17 @@ class Hub(private val app: TetherApp) : ConnectionListener {
     val conn: Connection? get() = audio.target ?: targets().firstOrNull()
     val helper = HelperBridge(app)
     internal val uplinkPreference = UplinkPreference(app.prefs)
+
+    init {
+        // v17: a single call whose mute check misread the uplink (a slow start, room noise in the phone's mic) was kept
+        // for good and left the Galaxy's mic open in every later bridged call. Start over once; the check now needs
+        // several such calls in a row (Audio.muteBroke), and the mic choice is automatic only (the iPhone no longer offers it).
+        if (!app.prefs.getBoolean(PREF_AUDIO_RESET_17, false)) {
+            val memKey = "uplink_mute:" + android.os.Build.MODEL
+            app.prefs.edit().putBoolean(PREF_AUDIO_RESET_17, true).remove(PREF_MIC).remove(PREF_MIC_MUTE)
+                .apply { if (app.prefs.getString(memKey, null) == LocalMutes.Memory.BREAKS_UPLINK.wire) remove(memKey) }.apply()
+        }
+    }
     /** "Share VPN" proxy on the tethering interfaces (see ShareProxy). */
     val share = ShareProxy(app).apply { sharing = app.prefs.getBoolean("share_vpn", false) }
     /** Carrier codes, "find my phone" and the ringer (iPhone Link tab › Phone). */
@@ -1181,6 +1193,20 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         /** The mute is chosen (LocalMutes); kept for the old status field `micMute`. */
         val micSetting: Boolean get() = mic == MicPath.Setting.MUTE
         private val memoryKey get() = "uplink_mute:" + android.os.Build.MODEL
+        private val strikesKey get() = "uplink_mute_strikes:" + android.os.Build.MODEL
+        /** Calls in a row whose check had to undo the mute before this phone is taken to lose the uplink with it. */
+        private val breaksAfter = 3
+
+        /** The check undid the mute this call: remembered only after [breaksAfter] such calls in a row. */
+        private fun muteBroke() {
+            if (memory() == LocalMutes.Memory.BREAKS_UPLINK) return
+            val n = app.prefs.getInt(strikesKey, 0) + 1
+            if (n >= breaksAfter) { app.prefs.edit().remove(strikesKey).apply(); remember(LocalMutes.Memory.BREAKS_UPLINK) }
+            else {
+                app.prefs.edit().putInt(strikesKey, n).apply()
+                LinkLog.add("call audio: the mute's check undid it this call ($n of $breaksAfter in a row before it is remembered)")
+            }
+        }
         private val callFwdKey get() = CallForwardMemory.key(android.os.Build.MODEL)
         /** What this phone model remembers of Samsung's call-forwarding mode. */
         fun callFwdMemory(): CallForwardMemory.Value? = CallForwardMemory.Value.of(app.prefs.getString(callFwdKey, null))
@@ -1280,7 +1306,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         fun setMic(setting: MicPath.Setting, forget: Boolean = true) {
             val again = setting == mic
             app.prefs.edit().putString(PREF_MIC, setting.wire).remove(PREF_MIC_MUTE)
-                .apply { if (forget) remove(memoryKey); if (forget && again) remove(redirectKey) }.apply()
+                .apply { if (forget) { remove(memoryKey); remove(strikesKey) }; if (forget && again) remove(redirectKey) }.apply()
             if (forget) helper.forgetAudioBlocked()
             LinkLog.add("call audio: the phone's own mic during bridged calls: ${setting.wire}")
             if (running) helper.local(setting.wire, LocalMutes.wantMicMute(setting == MicPath.Setting.MUTE, memory()), LocalMutes.wantCheck(memory()),
@@ -1421,8 +1447,10 @@ class Hub(private val app: TetherApp) : ConnectionListener {
             // Only the mute's check counts for the mute (the redirect mode's results come with the mic report). The test
             // line says nothing about real calls.
             if (u.optString("for", "mute") == "mute" && !onlyTestLine()) when (u.optString("state")) {
-                "ok" -> if (u.optBoolean("micMuted") && before?.optString("state") == "checking") remember(LocalMutes.Memory.OK)
-                "muted-locally-fixed" -> remember(LocalMutes.Memory.BREAKS_UPLINK)
+                "ok" -> if (u.optBoolean("micMuted") && before?.optString("state") == "checking") {
+                    app.prefs.edit().remove(strikesKey).apply(); remember(LocalMutes.Memory.OK)
+                }
+                "muted-locally-fixed" -> if (before?.optString("state") != "muted-locally-fixed") muteBroke()
                 // VOICE_UPLINK showed the iPhone neither with the mute nor without it: never checked again on this phone.
                 "unverified" -> if (u.optBoolean("blind") && memory() == null) remember(LocalMutes.Memory.UNVERIFIED)
             }
