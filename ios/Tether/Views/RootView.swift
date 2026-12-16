@@ -686,7 +686,10 @@ struct TabHost: View {
         ZStack {
             ForEach(Router.Tab.allCases, id: \.self) { t in
                 if t == current || opened.contains(t) {
-                    page(t)
+                    // A page at the back is laid out in the space it is given and asks for no more: the Keypad is
+                    // taller than its space, and once opened it pushed the whole stack up on every tab, more with the
+                    // keyboard (owner, 2026-12-16: Search slid up, the strip went, the X sat under the battery).
+                    PageBox(contain: t != current) { page(t) }
                         // The pages at the back keep out of the keyboard's way: the Keypad cannot shrink, so with the
                         // keyboard up it pushed the whole stack up and Search's field and X went under the status bar
                         // (owner, 2026-12-13: the X could not be tapped).
@@ -714,6 +717,22 @@ struct TabHost: View {
         case .link: LinkView()
         case .search: SearchView()
         }
+    }
+}
+
+/// Holds one page of TabHost. With [contain] it reports only the space it is offered, whatever the page needs, so a
+/// page at the back never changes the size of the stack; otherwise it is the page's own size, as before.
+/// One container type either way, so the page keeps its state when it goes to the back.
+private struct PageBox: Layout {
+    var contain: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let own = subviews.first?.sizeThatFits(proposal) ?? .zero
+        return contain ? proposal.replacingUnspecifiedDimensions(by: own) : own
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: proposal)
     }
 }
 

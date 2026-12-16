@@ -9,9 +9,19 @@ final class SearchKeyboardUITests: TetherUITestCase {
 
     private func check(from first: String?) {
         launch()
-        if let first { wait(element(first)).tap() }
+        // Where the strip sits at launch: Search must have it there too (the Keypad page used to push it up, and
+        // once opened it pushed every page up).
         let state = wait(element("status.state"), "status strip")
         let before = state.frame
+        if let first {
+            wait(element(first)).tap()
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+            let page = XCTAttachment(screenshot: app.screenshot())
+            page.name = "page-\(first)"
+            page.lifetime = .keepAlways
+            add(page)
+            print("SEARCHKB on=\(first) state=\(state.exists ? state.frame : .zero)")
+        }
         wait(element("tab.search")).tap()
         let close = wait(element("search.close"))
         let keyboard = app.keyboards.firstMatch
