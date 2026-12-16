@@ -374,32 +374,29 @@ struct KeypadView: View {
     ]
 
     /// iOS 26 Phone on a 6.9" iPhone: 87 pt keys, 25 pt apart, rows 20 pt apart (smaller iPhones scale down).
-    private var key: CGFloat { min(87, (UIScreen.main.bounds.width - 130) / 3) }
-    private var gapX: CGFloat { key * 25 / 87 }
-    private var gapY: CGFloat { key * 18 / 87 }
+    /// Below the keys' top: the number 48, the suggestion 104+8, the SIM picker 34+14 and the gap above the bar 34.
+    private static let under: CGFloat = 48 + 112 + 48 + 34
+    /// Rows of keys per key size: five keys and four gaps of 18/87.
+    private static let rows: CGFloat = 5 + 4 * 18 / 87
 
     var body: some View { WithPerceptionTracking { bodyContent } }
 
     @ViewBuilder private var bodyContent: some View {
+        GeometryReader { geo in WithPerceptionTracking {
+        // The keys are as big as the width allows (87 at most) and smaller only when the page is too short for them:
+        // the Keypad was taller than its space on a 6.1/6.3-inch iPhone and pushed the status strip up under the clock
+        // and the bar off the bottom (seen on the simulator, 2026-12-16). With room to spare nothing changes.
+        let key = max(56, min(min(87, (UIScreen.main.bounds.width - 130) / 3), (geo.size.height - Self.under) / Self.rows))
+        let gapX = key * 25 / 87
+        let gapY = key * 18 / 87
+        // Short page: the Add Contact button (top right) sits over the number's row, so the number keeps clear of it.
+        let tight = geo.size.height - Self.under - key * Self.rows < 50
         VStack(spacing: 0) {
-            // Add contact, top right, once a number is typed (like Phone).
-            HStack {
-                Spacer()
-                Button { hideKeyboard(); adding = true } label: {
-                    Image(systemName: "person.crop.circle.badge.plus").font(.system(size: 21, weight: .regular))
-                        .foregroundStyle(.white).frame(width: 44, height: 44)
-                        .background(Color(white: 0.125), in: Circle())
-                }
-                .opacity(number.isEmpty ? 0 : 1)
-                .disabled(number.isEmpty || !model.linkState.isConnected)
-                .accessibilityLabel(Text("Add Contact"))
-            }
-            .padding(.horizontal, 20).padding(.top, 6)
             Spacer(minLength: 0)
             Text(number.isEmpty ? " " : model.formatted(number))
                 .font(.system(size: 38, weight: .regular))
                 .lineLimit(1).minimumScaleFactor(0.45)
-                .padding(.horizontal, 24)
+                .padding(.horizontal, tight ? 68 : 24)
                 .frame(height: 48)
                 .environment(\.layoutDirection, .leftToRight)
                 .accessibilityIdentifier("keypad.number")
@@ -448,6 +445,21 @@ struct KeypadView: View {
             .environment(\.layoutDirection, .leftToRight)
             Spacer(minLength: 34)   // owner, 2026-12-13: the keys sat too low, close to the bar
         }
+        .frame(width: geo.size.width, height: geo.size.height)
+        // Add contact, top right, once a number is typed (like Phone). Over the page, not a row of its own: its row
+        // was empty space the keys needed on a short page.
+        .overlay(alignment: .topTrailing) {
+            Button { hideKeyboard(); adding = true } label: {
+                Image(systemName: "person.crop.circle.badge.plus").font(.system(size: 21, weight: .regular))
+                    .foregroundStyle(.white).frame(width: 44, height: 44)
+                    .background(Color(white: 0.125), in: Circle())
+            }
+            .opacity(number.isEmpty ? 0 : 1)
+            .disabled(number.isEmpty || !model.linkState.isConnected)
+            .accessibilityLabel(Text("Add Contact"))
+            .padding(.trailing, 20).padding(.top, 6)
+        }
+        } }
         .task(id: number) {
             if number.filter(\.isNumber).count < 2 { if !matches.isEmpty { matches = [] }; return }
             try? await Task.sleep(nanoseconds: 120_000_000)

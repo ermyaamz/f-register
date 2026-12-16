@@ -7,6 +7,26 @@ final class SearchKeyboardUITests: TetherUITestCase {
     func testSearchFromKeypadStaysPut() { check(from: "tab.keypad") }
     func testSearchFromLinkStaysPut() { check(from: "tab.link") }
 
+    /// The Keypad fits its page: it was taller than its space and pushed the strip up under the clock and the bar
+    /// off the bottom (simulator, 2026-12-16).
+    func testKeypadFits() {
+        launch()
+        let state = wait(element("status.state"), "status strip")
+        let before = state.frame
+        wait(element("tab.keypad")).tap()
+        let call = wait(element("keypad.call"))
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let bar = element("tab.keypad").frame
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "keypad-fits"
+        shot.lifetime = .keepAlways
+        add(shot)
+        print("KEYPADFIT before=\(before) state=\(state.frame) call=\(call.frame) bar=\(bar)")
+        XCTAssertEqual(state.frame.minY, before.minY, accuracy: 1, "the Keypad pushed the status strip up")
+        XCTAssertLessThanOrEqual(call.frame.maxY, bar.minY, "the call button went under the bar")
+        XCTAssertGreaterThan(call.frame.width, 70, "the keys got too small")
+    }
+
     private func check(from first: String?) {
         launch()
         // Where the strip sits at launch: Search must have it there too (the Keypad page used to push it up, and
