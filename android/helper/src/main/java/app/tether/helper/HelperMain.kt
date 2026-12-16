@@ -785,7 +785,17 @@ object HelperMain {
                         if (PathWatch.slowInject(hz, rate)) {
                             slowSaid = true
                             var text = PathWatch.slowText(inj.name, inj.routedTo(), hz, rate)
-                            if (switchInject(gen, "taken at about ${Math.round(hz)} Hz instead of $rate Hz")) text += "; trying the next inject method"
+                            // Kept where this method is what lets the phone's mic be muted (Samsung's Qualcomm phones,
+                            // LocalMutes.autoTelecom), and where the track ran dry (the iPhone's audio came with gaps, so
+                            // fewer frames were played: not the phone refusing it). The A52s read ~15.1 kHz and went to
+                            // policy_mix, which leaves its mic open: the far end heard the room (owner, 2026-12-16).
+                            // A track not taken at all (UP_STUCK below) still moves on.
+                            val ran = inj.underruns()
+                            val starved = stats.startUnderruns >= 0 && ran > stats.startUnderruns
+                            if (LocalMutes.autoTelecom(CallAudio.silence, inj.name) || starved)
+                                text += "; kept (" + (if (starved) "the track ran dry ${ran - stats.startUnderruns} times: the iPhone's audio came with gaps"
+                                    else "the phone's mic can be muted only with this method here") + ")"
+                            else if (switchInject(gen, "taken at about ${Math.round(hz)} Hz instead of $rate Hz")) text += "; trying the next inject method"
                             ShellEnv.log("path: $text"); autoDiag("up-slow")
                             info(JSONObject().put("path", JSONObject().put("event", "up-slow").put("note", text)))
                         } else if (hz > 0) slowSaid = true

@@ -38,6 +38,8 @@ final class FilesExtension: TetherExtension {
 }
 
 @MainActor final class FileTransfer: ObservableObject {
+    /// One for the app: a transfer goes on when the page is left, and the page shows it again when opened.
+    static let shared = FileTransfer()
     enum Kind: String, CaseIterable, Identifiable {
         case image, video, file
         var id: String { rawValue }
@@ -53,11 +55,21 @@ final class FilesExtension: TetherExtension {
     @Published var loading = false
     /// "Receiving 2 of 5", "Sending video.mp4"… nil when idle.
     @Published var busy: String?
-    @Published var progress: Double = 0
+    /// The progress bar's value, apart: its many small steps redraw only the bar, not the page and its grid.
+    let meter = TransferMeter()
     @Published var notice: String?
     /// The notice is a failure (red toast), not a success.
     @Published var noticeIsError = false
     private func fail(_ e: Error) { noticeIsError = true; notice = e.localizedDescription }
+    private let hold = BackgroundHold()
+    /// How many times the app went to the background (a transfer broken while away is tried again once back).
+    private var away = 0
+
+    init() {
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.away += 1 }
+        }
+    }
 
     private(set) var base: URL?
     private var token = ""
@@ -92,13 +104,28 @@ final class FilesExtension: TetherExtension {
         return (resp as? HTTPURLResponse)?.statusCode == 200 && String(decoding: d, as: UTF8.self) == "ok"
     }
 
+    /// The same address every time for the same thing (sorted: a dictionary's order changes from call to call, and
+    /// every thumbnail looked new to the grid and loaded again on each tap, 2026-12-16).
     func url(_ path: String, _ q: [String: String] = [:]) -> URL? {
         guard let base, var c = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false) else { return nil }
-        c.queryItems = (q.merging(["t": token]) { a, _ in a }).map { URLQueryItem(name: $0.key, value: $0.value) }
+        c.queryItems = q.merging(["t": token]) { a, _ in a }.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
         return c.url
     }
 
+    /// Opening the page again: the same Galaxy still answering keeps the list as it was, with no reload.
+    func resume(_ model: AppModel) async {
+        if base != nil, phase == .ready {
+            if busy != nil { return }
+            if let u = url("list", ["kind": kind.rawValue, "offset": "0", "limit": "1"]) {
+                var r = URLRequest(url: u); r.timeoutInterval = 2.5
+                if let (_, resp) = try? await URLSession.shared.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200 { return }
+            }
+        }
+        await connect(model)
+    }
+
     func thumb(_ i: Item) -> URL? { url("thumb", ["kind": kind.rawValue, "id": i.id]) }
+    func thumbKey(_ i: Item) -> String { kind.rawValue + "/" + i.id }
 
     func reload() async { items = []; end = false; await more() }
 
@@ -114,27 +141,86 @@ final class FilesExtension: TetherExtension {
 
     // MARK: Galaxy → iPhone
 
-    /// Downloads the items; photos and videos go to Photos, other files to the share sheet (Save to Files).
+    /// Each file's share of the progress bar while several come at once.
+    private var parts: [Double] = []
+    private func part(_ n: Int, _ f: Double) {
+        guard n < parts.count else { return }
+        parts[n] = f
+        meter.set(parts.reduce(0, +) / Double(parts.count))
+    }
+
+    /// Downloads the items, three at a time (on the hotspot much of a photo's time is the request, not the bytes);
+    /// photos and videos go to Photos in the order picked, other files to the share sheet (Save to Files).
     func receive(_ list: [Item]) async {
         guard !list.isEmpty, busy == nil else { return }
         let k = kind
-        var got: [URL] = []
-        for (n, i) in list.enumerated() {
-            busy = list.count == 1 ? String(localized: "Receiving \(i.name)") : String(localized: "Receiving \(n + 1) of \(list.count)")
-            progress = 0
-            guard let u = url("file", ["kind": k.rawValue, "id": i.id]) else { break }
-            do { got.append(try await download(u, name: i.name)) } catch { fail(error); break }
+        hold.begin(); defer { hold.end() }
+        parts = Array(repeating: 0, count: list.count)
+        meter.reset()
+        var got = [URL?](repeating: nil, count: list.count)
+        var done = 0
+        var failure: Error?
+        func status() {
+            busy = list.count == 1 ? String(localized: "Receiving \(list[0].name)")
+                                   : String(localized: "Receiving \(min(done + 1, list.count)) of \(list.count)")
+        }
+        status()
+        await withTaskGroup(of: (Int, Result<URL, Error>).self) { g in
+            var next = 0, running = 0
+            while true {
+                while failure == nil && next < list.count && running < 3 {
+                    let n = next, it = list[n]
+                    next += 1; running += 1
+                    g.addTask { [weak self] in
+                        guard let self else { return (n, .failure(CancellationError())) }
+                        return (n, await self.fetchResult(it, k, part: n))
+                    }
+                }
+                guard let res = await g.next() else { break }
+                let (n, r) = res
+                running -= 1
+                switch r {
+                case .success(let f): got[n] = f; done += 1; part(n, 1); status()
+                case .failure(let e): if failure == nil { failure = e }
+                }
+            }
         }
         busy = nil
-        guard !got.isEmpty else { return }
-        if k == .file { share(got); return }
+        if let failure { fail(failure) }
+        let gotAll = got.compactMap { $0 }
+        guard !gotAll.isEmpty else { return }
+        if k == .file { share(gotAll); return }
         do {
-            try await saveToPhotos(got, video: k == .video)
-            noticeIsError = false; notice = got.count == 1 ? String(localized: "Saved to Photos") : String(localized: "\(got.count) saved to Photos")
-        } catch { fail(error); share(got) }
+            try await saveToPhotos(gotAll, video: k == .video)
+            if failure == nil {
+                noticeIsError = false
+                notice = gotAll.count == 1 ? String(localized: "Saved to Photos") : String(localized: "\(gotAll.count) saved to Photos")
+            }
+        } catch { fail(error); share(gotAll) }
     }
 
-    private func download(_ u: URL, name: String) async throws -> URL {
+    private func fetchResult(_ i: Item, _ k: Kind, part n: Int) async -> Result<URL, Error> {
+        guard let u = url("file", ["kind": k.rawValue, "id": i.id]) else { return .failure(URLError(.badURL)) }
+        do { return .success(try await fetch(u, name: i.name, part: n)) } catch { return .failure(error) }
+    }
+
+    /// A download; one that broke while the iPhone was away from the app (iOS pauses it after a while) goes again once
+    /// the app is back in front.
+    private func fetch(_ u: URL, name: String, part n: Int) async throws -> URL {
+        let before = away
+        do { return try await download(u, name: name, part: n) } catch {
+            guard !Task.isCancelled, away != before || (error as? URLError)?.code == .networkConnectionLost else { throw error }
+            await Self.untilActive()
+            part(n, 0)
+            return try await download(u, name: name, part: n)
+        }
+    }
+
+    static func untilActive() async {
+        while UIApplication.shared.applicationState != .active { try? await Task.sleep(nanoseconds: 400_000_000) }
+    }
+
+    private func download(_ u: URL, name: String, part n: Int) async throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("recv-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let dst = dir.appendingPathComponent(name.isEmpty ? "file" : name)
@@ -150,7 +236,7 @@ final class FilesExtension: TetherExtension {
             }
             obs = t.progress.observe(\.fractionCompleted) { p, _ in
                 let f = p.fractionCompleted
-                Task { @MainActor [weak self] in self?.progress = f }
+                Task { @MainActor [weak self] in self?.part(n, f) }
             }
             t.resume()
         }
@@ -187,12 +273,22 @@ final class FilesExtension: TetherExtension {
     /// Sends the files (copies in this app's temporary folder; removed after).
     func send(_ files: [URL]) async {
         guard !files.isEmpty, busy == nil else { return }
+        hold.begin(); defer { hold.end() }
         var sent = 0
         for (n, f) in files.enumerated() {
             busy = files.count == 1 ? String(localized: "Sending \(f.lastPathComponent)") : String(localized: "Sending \(n + 1) of \(files.count)")
-            progress = 0
+            meter.reset()
             guard let u = url("upload", ["name": f.lastPathComponent]) else { break }
-            do { try await upload(f, to: u); sent += 1 } catch { fail(error); break }
+            let before = away
+            do { try await upload(f, to: u); sent += 1 } catch {
+                // Broken while away from the app: once more when back.
+                if away != before || (error as? URLError)?.code == .networkConnectionLost {
+                    await Self.untilActive()
+                    meter.reset()
+                    if (try? await upload(f, to: u)) != nil { sent += 1; try? FileManager.default.removeItem(at: f.deletingLastPathComponent()); continue }
+                }
+                fail(error); break
+            }
             try? FileManager.default.removeItem(at: f.deletingLastPathComponent())
         }
         busy = nil
@@ -214,7 +310,7 @@ final class FilesExtension: TetherExtension {
             }
             obs = t.progress.observe(\.fractionCompleted) { p, _ in
                 let v = p.fractionCompleted
-                Task { @MainActor [weak self] in self?.progress = v }
+                Task { @MainActor [weak self] in self?.meter.set(v) }
             }
             t.resume()
         }
@@ -238,3 +334,45 @@ struct PickedMedia: Transferable {
         FileRepresentation(importedContentType: .image) { r in PickedMedia(url: try FileTransfer.copyForSending(r.file)) }
     }
 }
+
+/// The progress bar's value; only steps of a percent or more are passed on (a download reports hundreds a second).
+@MainActor final class TransferMeter: ObservableObject {
+    @Published private(set) var value: Double = 0
+    func set(_ v: Double) { if abs(v - value) >= 0.01 || (v >= 1 && value < 1) { value = v } }
+    func reset() { value = 0 }
+}
+
+/// Asks iOS for time to finish a transfer when the app goes to the background (about half a minute; iOS decides).
+@MainActor final class BackgroundHold {
+    private var id: UIBackgroundTaskIdentifier = .invalid
+    func begin() {
+        guard id == .invalid else { return }
+        // Ended right in the handler: one left running when the time is up gets the app closed by iOS.
+        id = UIApplication.shared.beginBackgroundTask(withName: "Twin transfer") { [weak self] in
+            MainActor.assumeIsolatedCompat { self?.end() }
+        }
+    }
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+}
+
+/// The grid's thumbnails, each loaded once (kept while the app runs; iOS empties it when memory is short).
+enum ThumbCache {
+    static let images: NSCache<NSString, UIImage> = { let c = NSCache<NSString, UIImage>(); c.countLimit = 800; return c }()
+
+    static func image(_ key: String) -> UIImage? { images.object(forKey: key as NSString) }
+
+    /// Loads, decodes off the main thread (no hitch while scrolling) and keeps it.
+    static func load(_ u: URL, key: String) async -> UIImage? {
+        if let i = image(key) { return i }
+        guard let (d, r) = try? await URLSession.shared.data(from: u), (r as? HTTPURLResponse)?.statusCode == 200,
+              let raw = UIImage(data: d) else { return nil }
+        let img = await raw.byPreparingForDisplay() ?? raw
+        images.setObject(img, forKey: key as NSString)
+        return img
+    }
+}
+

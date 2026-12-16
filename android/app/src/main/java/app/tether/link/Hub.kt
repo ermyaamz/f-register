@@ -1165,7 +1165,10 @@ class Hub(private val app: TetherApp) : ConnectionListener {
                 LinkLog.add("call audio: $text")
                 if (!testLine) h?.let { CallAudioReport.silentIphone(it) }?.let { LinkLog.add(it) }
                 if (!testLine) h?.let { CallAudioReport.silentFarEnd(it, downFrames) }?.let { LinkLog.add(it) }
-                if (!testLine) h?.let { uplinkPreference.learnFromCall(it) }
+                // A move away from telephony_tx is never learned on Samsung's Qualcomm phones: only that method lets
+                // their mic be muted in the call (owner, 2026-12-16: the A52s learned policy_mix and the mic stayed open).
+                if (!testLine) h?.takeUnless { LocalMutes.autoTelecom(CallAudio.silence, "telephony_tx") && it.optString("injectSwitched").startsWith("telephony_tx") }
+                    ?.let { uplinkPreference.learnFromCall(it) }
                 if (c != null && c.isUp && c.transport.label != "memory")
                     c.sendUrgent(Message(T.AUDIO_STATS, JSONObject().put("summary", text).apply { h?.let { put("helper", it) } }))
             }, "audio-stats").apply { isDaemon = true }.start()

@@ -11,8 +11,9 @@ import TetherCore
 /// a two-step hotspot guide, and an in-page progress card and toast instead of alerts.
 struct TransferFilesView: View {
     @Environment(\.appModel) private var model
-    @StateObject private var ft = FileTransfer()
-    @State private var kind: FileTransfer.Kind = .image
+    /// Shared: a transfer goes on when this page is left, and shows here again when it is opened.
+    @ObservedObject private var ft = FileTransfer.shared
+    @State private var kind: FileTransfer.Kind = FileTransfer.shared.kind
     @State private var selected: Set<String> = []
     @State private var pickPhotos = false
     @State private var pickFiles = false
@@ -66,7 +67,9 @@ struct TransferFilesView: View {
                     await ft.send(urls)
                 }
             }
-            .task { if ft.base == nil { await ft.connect(model) } }
+            .task { await ft.resume(model) }
+            // Its own bottom bar (progress, Send from iPhone) replaces the tab bar, which covered it (owner, 2026-12-16).
+            .onAppear { Router.shared.selectingIn = .link }
             // Back from Settings › Wi-Fi: a few quiet tries while Wi-Fi settles.
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                 if ft.phase == .noNetwork { watchForJoin(openSettings: false) }
@@ -81,7 +84,10 @@ struct TransferFilesView: View {
                     watchForJoin(openSettings: false)
                 }
             }
-            .onDisappear { joinTask?.cancel(); joinTask = nil }
+            .onDisappear {
+                joinTask?.cancel(); joinTask = nil
+                if Router.shared.selectingIn == .link { Router.shared.selectingIn = nil }
+            }
             .onReceive(ft.$notice) { n in
                 guard let n else { return }
                 ft.notice = nil
@@ -273,7 +279,7 @@ extension TransferFilesView {
                 ScrollView {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
                         ForEach(ft.items) { i in
-                            TransferTile(url: ft.thumb(i), duration: i.dur.map(Self.duration), picked: selected.contains(i.id))
+                            TransferTile(url: ft.thumb(i), key: ft.thumbKey(i), duration: i.dur.map(Self.duration), picked: selected.contains(i.id))
                                 .onTapGesture { toggle(i) }
                                 .onAppear { if i == ft.items.last { Task { await ft.more() } } }
                         }
@@ -348,20 +354,29 @@ extension TransferFilesView {
 }
 
 /// One photo or video: the Galaxy's thumbnail, its length, and a Photos-like pick mark.
+/// The thumbnail is loaded once and kept (AsyncImage loaded it again whenever the grid redrew: on every tap to
+/// pick, and all through a transfer, owner 2026-12-16).
 private struct TransferTile: View {
     let url: URL?
+    let key: String
     let duration: String?
     let picked: Bool
+    @State private var loaded: UIImage?
 
     var body: some View {
         Color(.secondarySystemFill)
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.2))) { phase in
-                    if let img = phase.image { img.resizable().scaledToFill().transition(.opacity) } else { Color.clear }
+                if let img = loaded ?? ThumbCache.image(key) {
+                    Image(uiImage: img).resizable().scaledToFill().transition(.opacity)
                 }
             }
             .clipped()
+            .task(id: key) {
+                guard loaded == nil, ThumbCache.image(key) == nil, let url else { return }
+                let img = await ThumbCache.load(url, key: key)
+                withAnimation(.easeOut(duration: 0.2)) { loaded = img }
+            }
             .overlay { if picked { Color.white.opacity(0.22) } }
             .overlay(alignment: .bottomLeading) {
                 if let duration {
@@ -395,7 +410,7 @@ extension TransferFilesView {
                     ProgressView().controlSize(.small)
                     Text(verbatim: b).font(.subheadline.weight(.medium)).lineLimit(1)
                 }
-                ProgressView(value: ft.progress).tint(.accentColor)
+                MeterBar(meter: ft.meter)
             }
             .padding(14)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -547,5 +562,11 @@ private struct DragSelectInstaller: UIViewRepresentable {
             move(convert(finger, from: w), bounds.width)
         }
     }
+}
+
+/// The transfer's progress bar; it alone redraws as the bytes come (the page and its grid stay still).
+private struct MeterBar: View {
+    @ObservedObject var meter: TransferMeter
+    var body: some View { ProgressView(value: meter.value).tint(.accentColor) }
 }
 
