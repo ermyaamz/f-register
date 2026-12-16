@@ -58,7 +58,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         const val PREF_MIC_MUTE = "phone_mic_mute"
         /** "This phone's microphone during bridged calls": MicPath.Setting auto (default) | mute | open (issue #2). */
         const val PREF_MIC = "phone_mic"
-        const val PREF_AUDIO_RESET_17 = "audio_reset_17"
+        const val PREF_AUDIO_RESET_17 = "audio_reset_17b"
         const val PREF_CALL_SCREEN = "call_screen_bridged"
         /** Settings › "Samsung call forwarding" (issue #34, off by default): the helper may use Samsung's call-forwarding mode. */
         const val PREF_CALL_FWD = "call_fwd_allowed"
@@ -80,7 +80,10 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         // v17: a single call whose mute check misread the uplink (a slow start, room noise in the phone's mic) was kept
         // for good and left the Galaxy's mic open in every later bridged call. Start over once; the check now needs
         // several such calls in a row (Audio.muteBroke), and the mic choice is automatic only (the iPhone no longer offers it).
+        // 17b: the uplink method a call taught is forgotten too (the A52s had kept policy_mix: no mic mute with it, so the
+        // room went to the far end over the iPhone's voice; telephony_tx, the helper's own choice there, mutes the mic).
         if (!app.prefs.getBoolean(PREF_AUDIO_RESET_17, false)) {
+            uplinkPreference.forgetLearned()
             val memKey = "uplink_mute:" + android.os.Build.MODEL
             app.prefs.edit().putBoolean(PREF_AUDIO_RESET_17, true).remove(PREF_MIC).remove(PREF_MIC_MUTE)
                 .apply { if (app.prefs.getString(memKey, null) == LocalMutes.Memory.BREAKS_UPLINK.wire) remove(memKey) }.apply()

@@ -21,8 +21,23 @@ internal class UplinkPreference(private val prefs: SharedPreferences) {
         get() = Method.fromWire(prefs.getString(OVERRIDE, null)) ?: Method.AUTO
 
     val preferred: Method
-        get() = selection.takeUnless { it == Method.AUTO }
-            ?: Method.fromWire(prefs.getString(RECOMMENDED, null)) ?: Method.AUTO
+        get() = selection.takeUnless { it == Method.AUTO } ?: recommended() ?: Method.AUTO
+
+    /** The self-test's method (kept), or one calls taught: that one only for [LEARNED_FOR_MS], then the helper's own
+     *  order again, so one bad stretch never sets the method for good (v17: the A52s stayed on policy_mix). */
+    private fun recommended(): Method? {
+        val at = prefs.getLong(LEARNED_AT, 0L)
+        if (at > 0L && System.currentTimeMillis() - at > LEARNED_FOR_MS) {
+            prefs.edit().remove(RECOMMENDED).remove(LEARNED_AT).apply()
+            return null
+        }
+        return Method.fromWire(prefs.getString(RECOMMENDED, null))
+    }
+
+    /** Forgets what calls and the self-test taught; a manual choice stays. */
+    fun forgetLearned() {
+        prefs.edit().remove(RECOMMENDED).remove(PENDING).remove(LEARNED_AT).apply()
+    }
 
     /** A manual choice, or back to Automatic (the self-test's remembered choice is kept: Automatic works as before). */
     fun select(method: Method) {
@@ -34,12 +49,12 @@ internal class UplinkPreference(private val prefs: SharedPreferences) {
 
     /** Forgets the manual choice and the self-test's choice: the helper's own order (`dbg.sh inject auto`). */
     fun reset() {
-        prefs.edit().remove(OVERRIDE).remove(RECOMMENDED).remove(PENDING).apply()
+        prefs.edit().remove(OVERRIDE).remove(RECOMMENDED).remove(PENDING).remove(LEARNED_AT).apply()
     }
 
     fun rememberSelfTest(value: String?) {
         val method = Method.fromWire(value)?.takeUnless { it == Method.AUTO } ?: return
-        prefs.edit().putString(RECOMMENDED, method.wire).apply()
+        prefs.edit().putString(RECOMMENDED, method.wire).remove(LEARNED_AT).apply()
     }
 
     /**
@@ -53,7 +68,8 @@ internal class UplinkPreference(private val prefs: SharedPreferences) {
             stats.optInt("uplinkSpeechFrames", -1))
         when {
             to == null -> if (prefs.contains(PENDING)) prefs.edit().remove(PENDING).apply()
-            prefs.getString(PENDING, null) == to.wire -> prefs.edit().putString(RECOMMENDED, to.wire).remove(PENDING).apply()
+            prefs.getString(PENDING, null) == to.wire ->
+                prefs.edit().putString(RECOMMENDED, to.wire).putLong(LEARNED_AT, System.currentTimeMillis()).remove(PENDING).apply()
             else -> prefs.edit().putString(PENDING, to.wire).apply()
         }
     }
@@ -68,6 +84,8 @@ internal class UplinkPreference(private val prefs: SharedPreferences) {
 
         private const val OVERRIDE = "inject_override"
         private const val PENDING = "inject_learning"
+        private const val LEARNED_AT = "inject_learned_at"
+        private const val LEARNED_FOR_MS = 3L * 24 * 60 * 60 * 1000
         // Older versions stored both their self-test and ADB preference here.
         private const val RECOMMENDED = "inject"
     }
