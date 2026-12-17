@@ -14,7 +14,8 @@ struct TransferFilesView: View {
     /// Shared: a transfer goes on when this page is left, and shows here again when it is opened.
     @ObservedObject private var ft = FileTransfer.shared
     @State private var kind: FileTransfer.Kind = FileTransfer.shared.kind
-    @State private var selected: Set<String> = []
+    /// Picks by "kind/id", kept across Photos, Videos and Files (owner, 2026-12-17: switching tabs dropped them).
+    @State private var selected: [String: FileTransfer.Pick] = [:]
     @State private var pickPhotos = false
     @State private var pickFiles = false
     @State private var picked: [PhotosPickerItem] = []
@@ -251,9 +252,10 @@ extension TransferFilesView {
                     ForEach(FileTransfer.Kind.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                let all = !ft.items.isEmpty && ft.items.allSatisfy { selected.contains($0.id) }
+                let all = !ft.items.isEmpty && ft.items.allSatisfy { isPicked($0) }
                 Button {
-                    selected = all ? [] : Set(ft.items.map(\.id))
+                    // Select All / Deselect All: only this tab's items; picks in the other tabs stay.
+                    for i in ft.items { if all { selected[key(i)] = nil } else { selected[key(i)] = FileTransfer.Pick(kind: kind, item: i) } }
                     UISelectionFeedbackGenerator().selectionChanged()
                 } label: {
                     Text(all ? LocalizedStringKey("Deselect All") : LocalizedStringKey("Select All"))
@@ -263,7 +265,7 @@ extension TransferFilesView {
                 .accessibilityIdentifier("transfer.all")
             }
             .padding(.horizontal, 16).padding(.vertical, 8)
-            .onChangeCompat(of: kind) { k in ft.kind = k; selected = []; Task { await ft.reload() } }
+            .onChangeCompat(of: kind) { k in ft.kind = k; Task { await ft.reload() } }
 
             if ft.items.isEmpty && !ft.loading {
                 Text(kind == .file ? "No files in the Galaxy's Download folder." : "Nothing here yet.")
@@ -279,7 +281,7 @@ extension TransferFilesView {
                 ScrollView {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
                         ForEach(ft.items) { i in
-                            TransferTile(url: ft.thumb(i), key: ft.thumbKey(i), duration: i.dur.map(Self.duration), picked: selected.contains(i.id))
+                            TransferTile(url: ft.thumb(i), key: ft.thumbKey(i), duration: i.dur.map(Self.duration), picked: isPicked(i))
                                 .onTapGesture { toggle(i) }
                                 .onAppear { if i == ft.items.last { Task { await ft.more() } } }
                         }
@@ -293,7 +295,7 @@ extension TransferFilesView {
     }
 
     fileprivate func fileRow(_ i: FileTransfer.Item) -> some View {
-        let on = selected.contains(i.id)
+        let on = isPicked(i)
         return HStack(spacing: 12) {
             Image(systemName: on ? "checkmark.circle.fill" : "circle")
                 .font(.system(size: 22)).foregroundStyle(on ? Color.accentColor : Color.secondary)
@@ -312,9 +314,12 @@ extension TransferFilesView {
 
     fileprivate func toggle(_ i: FileTransfer.Item) {
         guard ft.busy == nil else { return }
-        if selected.contains(i.id) { selected.remove(i.id) } else { selected.insert(i.id) }
+        selected[key(i)] = isPicked(i) ? nil : FileTransfer.Pick(kind: kind, item: i)
         UISelectionFeedbackGenerator().selectionChanged()
     }
+
+    fileprivate func key(_ i: FileTransfer.Item) -> String { kind.rawValue + "/" + i.id }
+    fileprivate func isPicked(_ i: FileTransfer.Item) -> Bool { selected[key(i)] != nil }
 
     /// The tile under a point of the grid (3 columns, 2 pt apart).
     fileprivate func tileIndex(_ p: CGPoint, _ width: CGFloat) -> Int? {
@@ -327,7 +332,7 @@ extension TransferFilesView {
     /// Like Photos: the first tile decides pick or unpick, and every tile between it and the finger follows.
     fileprivate func dragBegin(_ p: CGPoint, _ width: CGFloat) -> Bool {
         guard ft.busy == nil, let i = tileIndex(p, width) else { return false }
-        drag.anchor = i; drag.base = selected; drag.adding = !selected.contains(ft.items[i].id); drag.last = -1
+        drag.anchor = i; drag.base = selected; drag.adding = !isPicked(ft.items[i]); drag.last = -1
         drag.haptic.prepare()
         return true
     }
@@ -336,14 +341,18 @@ extension TransferFilesView {
         guard let a = drag.anchor, let i = tileIndex(p, width), i != drag.last, a < ft.items.count else { return }
         drag.last = i
         var s = drag.base
-        for k in min(a, i)...max(a, i) { if drag.adding { s.insert(ft.items[k].id) } else { s.remove(ft.items[k].id) } }
+        for k in min(a, i)...max(a, i) { let it = ft.items[k]; s[key(it)] = drag.adding ? FileTransfer.Pick(kind: kind, item: it) : nil }
         if s != selected { selected = s; drag.haptic.selectionChanged() }
     }
 
     fileprivate func transfer() {
-        let list = ft.items.filter { selected.contains($0.id) }
+        // Photos, then videos, then files; newest first in each, as the tabs show them.
+        let order = FileTransfer.Kind.allCases
+        let list = selected.values.sorted {
+            $0.kind != $1.kind ? order.firstIndex(of: $0.kind)! < order.firstIndex(of: $1.kind)! : $0.item.date > $1.item.date
+        }
         guard !list.isEmpty, ft.busy == nil else { return }
-        selected = []
+        selected = [:]
         Task { await ft.receive(list) }
     }
 
@@ -464,7 +473,7 @@ private final class FirstPath: @unchecked Sendable { var first = true }
 /// Drag-to-pick state (a class: changing it doesn't redraw the page).
 private final class DragPick {
     var anchor: Int?
-    var base: Set<String> = []
+    var base: [String: FileTransfer.Pick] = [:]
     var adding = true
     var last = -1
     let haptic = UISelectionFeedbackGenerator()

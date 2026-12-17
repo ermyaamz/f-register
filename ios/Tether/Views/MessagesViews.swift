@@ -369,10 +369,37 @@ struct ThreadView: View {
     @State private var confirmDeletePicked = false
     @State private var selectingText: Sms?
     @State private var forwarding: ForwardDraft?
+    /// The "Add to Contacts" sheet for a number not saved yet.
+    @State private var addingContact = false
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
 
     private var address: String { model.messages(thread: thread).last?.addr ?? "" }
+
+    /// A real phone number (at least 7 digits, no letters): short codes and sender names ("MCI") cannot be contacts.
+    static func savable(_ address: String) -> Bool {
+        !address.contains(where: \.isLetter) && address.filter(\.isNumber).count >= 7
+    }
+
+    /// Under the title, like Messages for an unknown sender: the number is not in Contacts, one tap saves it.
+    private var addContactBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "person.crop.circle.badge.plus").font(.title3).foregroundStyle(.tint)
+            Text("Not in your contacts").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            Spacer(minLength: 8)
+            Button { focused = false; addingContact = true } label: {
+                Text("Add to Contacts").font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(Capsule().fill(Color.accentColor.opacity(0.15)))
+            }
+            .buttonStyle(.plain).foregroundStyle(.tint)
+            .disabled(!model.linkState.isConnected)
+            .accessibilityIdentifier("thread.addContact")
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
+    }
 
     /// The id of the transcript's end, below the last bubble and its status line.
     static let endID = "thread.end"
@@ -517,6 +544,10 @@ struct ThreadView: View {
                 if preferred != sub { sub = preferred }
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            // A number that is not in Contacts (not a short code or a sender name): save it from here.
+            if !selecting, Self.savable(address), model.name(for: address) == nil { addContactBar }
+        }
         .safeAreaInset(edge: .bottom) {
             if selecting { selectionBar(chosen) } else {
                 ThreadComposer(address: address, focused: $focused,
@@ -590,6 +621,9 @@ struct ThreadView: View {
                  : LocalizedStringKey("These messages will be deleted from your Android phone and all your devices."))
         }
         .sheet(item: $selectingText) { SelectTextView(text: $0.body) }
+        .sheet(isPresented: $addingContact) {
+            AddContactView(phone: address).environment(\.appModel, AppModel.shared).environment(\.router, Router.shared)
+        }
         .sheet(item: $forwarding) { draft in
             ComposeView(initialBody: draft.body) { sentTo in
                 forwarding = nil

@@ -48,6 +48,9 @@ final class FilesExtension: TetherExtension {
     struct Item: Decodable, Identifiable, Hashable {
         var id: String; var name: String; var size: Int64; var date: Int64; var mime: String; var dur: Int64?
     }
+    /// One picked item and the tab it was picked in: picks stay while the page shows Photos, Videos or Files
+    /// (owner, 2026-12-17), and one Transfer brings them all.
+    struct Pick: Hashable { var kind: Kind; var item: Item }
     enum Phase: Equatable { case connecting, ready, noNetwork, unsupported, failed(String) }
 
     @Published var phase: Phase = .connecting
@@ -134,7 +137,7 @@ final class FilesExtension: TetherExtension {
         loading = true; defer { loading = false }
         let k = kind
         guard let (d, _) = try? await URLSession.shared.data(from: u), let page = try? JSONDecoder().decode([Item].self, from: d) else { return }
-        guard k == kind else { return }
+        guard k == kind else { Task { await self.more() }; return }
         items += page.filter { p in !items.contains { $0.id == p.id } }
         if page.count < 60 { end = true }
     }
@@ -151,9 +154,8 @@ final class FilesExtension: TetherExtension {
 
     /// Downloads the items, three at a time (on the hotspot much of a photo's time is the request, not the bytes);
     /// photos and videos go to Photos in the order picked, other files to the share sheet (Save to Files).
-    func receive(_ list: [Item]) async {
+    func receive(_ list: [Pick]) async {
         guard !list.isEmpty, busy == nil else { return }
-        let k = kind
         hold.begin(); defer { hold.end() }
         parts = Array(repeating: 0, count: list.count)
         meter.reset()
@@ -161,7 +163,7 @@ final class FilesExtension: TetherExtension {
         var done = 0
         var failure: Error?
         func status() {
-            busy = list.count == 1 ? String(localized: "Receiving \(list[0].name)")
+            busy = list.count == 1 ? String(localized: "Receiving \(list[0].item.name)")
                                    : String(localized: "Receiving \(min(done + 1, list.count)) of \(list.count)")
         }
         status()
@@ -173,7 +175,7 @@ final class FilesExtension: TetherExtension {
                     next += 1; running += 1
                     g.addTask { [weak self] in
                         guard let self else { return (n, .failure(CancellationError())) }
-                        return (n, await self.fetchResult(it, k, part: n))
+                        return (n, await self.fetchResult(it.item, it.kind, part: n))
                     }
                 }
                 guard let res = await g.next() else { break }
@@ -187,16 +189,22 @@ final class FilesExtension: TetherExtension {
         }
         busy = nil
         if let failure { fail(failure) }
-        let gotAll = got.compactMap { $0 }
-        guard !gotAll.isEmpty else { return }
-        if k == .file { share(gotAll); return }
-        do {
-            try await saveToPhotos(gotAll, video: k == .video)
-            if failure == nil {
-                noticeIsError = false
-                notice = gotAll.count == 1 ? String(localized: "Saved to Photos") : String(localized: "\(gotAll.count) saved to Photos")
-            }
-        } catch { fail(error); share(gotAll) }
+        // Photos and videos go to Photos, files to the share sheet (picks from several tabs come in one Transfer).
+        var media: [(url: URL, video: Bool)] = [], files: [URL] = []
+        for n in got.indices {
+            guard let u = got[n] else { continue }
+            if list[n].kind == .file { files.append(u) } else { media.append((u, list[n].kind == .video)) }
+        }
+        if !media.isEmpty {
+            do {
+                try await saveToPhotos(media)
+                if failure == nil {
+                    noticeIsError = false
+                    notice = media.count == 1 ? String(localized: "Saved to Photos") : String(localized: "\(media.count) saved to Photos")
+                }
+            } catch { fail(error); share(media.map { $0.url } + files); return }
+        }
+        if !files.isEmpty { share(files) }
     }
 
     private func fetchResult(_ i: Item, _ k: Kind, part n: Int) async -> Result<URL, Error> {
@@ -242,11 +250,11 @@ final class FilesExtension: TetherExtension {
         }
     }
 
-    private func saveToPhotos(_ urls: [URL], video: Bool) async throws {
+    private func saveToPhotos(_ media: [(url: URL, video: Bool)]) async throws {
         let s = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard s == .authorized || s == .limited else { throw CocoaError(.userCancelled) }
         try await PHPhotoLibrary.shared().performChanges {
-            for u in urls {
+            for (u, video) in media {
                 let o = PHAssetResourceCreationOptions(); o.originalFilename = u.lastPathComponent; o.shouldMoveFile = true
                 PHAssetCreationRequest.forAsset().addResource(with: video ? .video : .photo, fileURL: u, options: o)
             }

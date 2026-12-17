@@ -423,6 +423,8 @@ class HelperBridge(private val ctx: Context) {
             // Without Wi-Fi (issues #26, #29): why it cannot start, or that it would stop (see HelperLife).
             .apply {
                 whyStopped()?.let { put("why", it) }
+                // Any other reason it did not start (adb refused, Wireless debugging off on this network, ...): the iPhone shows it.
+                if (!connected) lastFailure?.let { put("error", it.take(160)) }
                 val usb = Adb.usbDebugging(ctx)
                 if (HelperLife.needsWifi(connected, android.os.Build.VERSION.SDK_INT, usb)) put("needsWifi", true)
                 // Samsung restarts adbd when the USB cable is pulled: without Wi-Fi the helper would not come back.

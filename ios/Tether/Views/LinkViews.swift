@@ -1269,6 +1269,10 @@ struct AdvancedLinkView: View {
                         if s.helper.stoppedWithoutWifi {
                             Text("No call audio right now: the Android phone is not on Wi-Fi, so it cannot start its audio helper (Wireless debugging needs Wi-Fi). Connect it to Wi-Fi, or set up TCP debugging on it (Setup).")
                                 .font(.footnote).foregroundStyle(.orange)
+                        } else if s.helper.state != "running", let e = s.helper.error, !e.isEmpty {
+                            Text("Not started: \(e). Calls do not ring here until it runs. On the Android phone: Wi-Fi on, then Settings › Developer options › Wireless debugging on (tap Allow if it asks about this network).")
+                                .font(.footnote).foregroundStyle(.orange)
+                                .accessibilityIdentifier("link.audioHelperError")
                         } else if s.helper.stopsWithoutWifi {
                             Text("Call audio stops if the Android phone leaves Wi-Fi. To keep it, turn on USB debugging there: Twin › Call audio › Turn on USB debugging.")
                                 .font(.footnote).foregroundStyle(.secondary)
