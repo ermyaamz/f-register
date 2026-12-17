@@ -329,7 +329,7 @@ abstract class Screen : Activity() {
         val port = tcpPort()
         android.app.AlertDialog.Builder(this).setMessage(getString(R.string.adb_tcp_howto))
             .setPositiveButton(R.string.action_enable) { _, _ ->
-                app.prefs.edit().putBoolean(Adb.PREF_LEGACY, true).apply()
+                app.prefs.edit().putBoolean(Adb.PREF_LEGACY, true).putBoolean(Adb.PREF_AUTO_TCP_OFF, false).apply()
                 android.widget.Toast.makeText(this, R.string.adb_tcp_connecting, android.widget.Toast.LENGTH_SHORT).show()
                 Thread {
                     Adb.reset()
@@ -350,7 +350,7 @@ abstract class Screen : Activity() {
     }
 
     protected fun turnOffTcpAdb() {
-        app.prefs.edit().putBoolean(Adb.PREF_LEGACY, false).apply()
+        app.prefs.edit().putBoolean(Adb.PREF_LEGACY, false).putBoolean(Adb.PREF_AUTO_TCP_OFF, true).apply()
         Adb.reset()
         render()
     }

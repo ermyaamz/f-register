@@ -12,6 +12,7 @@ import android.provider.Settings
 import android.util.Log
 import app.tether.R
 import app.tether.TetherApp
+import app.tether.link.LinkLog
 import io.github.muntashirakon.adb.AbsAdbConnectionManager
 import io.github.muntashirakon.adb.android.AdbMdns
 import org.bouncycastle.asn1.x500.X500Name
@@ -90,10 +91,52 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
         val port = prefs?.getInt(PREF_LEGACY_PORT, ConnectOrder.DEFAULT_LEGACY_PORT) ?: ConnectOrder.DEFAULT_LEGACY_PORT
         val how = connectInOrder(object : AdbEndpoints {
             override fun connectTls() = connectTlsRobust(prefs)
-            override fun connectLegacy(port: Int) = connect("127.0.0.1", port)
-        }, ConnectOrder.tlsSupported(Build.VERSION.SDK_INT), legacy, port) { Log.i(TAG, it) }
+            override fun connectLegacy(port: Int) = connectLegacyPatient(port)
+        }, ConnectOrder.tlsSupported(Build.VERSION.SDK_INT), legacy, port, legacyFirst = legacy) { Log.i(TAG, it) }
         if (how == "legacy") Log.i(TAG, "adb connected over TCP mode on port $port")
+        via = how
         return how != null
+    }
+
+    /** How the current connection was made: "tls" (Wireless debugging), "legacy" (TCP mode), or null. */
+    @Volatile var via: String? = null
+        private set
+
+    /**
+     * F register: TCP mode on 127.0.0.1. Right after adbd restarts (Samsung, USB unplug) the port refuses for a moment:
+     * a refused connection is tried again for about 3 s. Any other failure (no answer, key not allowed) is not retried.
+     */
+    private fun connectLegacyPatient(port: Int): Boolean {
+        var last: Throwable? = null
+        for (i in 0 until 5) {
+            try { return connect("127.0.0.1", port) } catch (t: Throwable) {
+                last = t
+                if (!refused(t)) throw t
+            }
+            if (i < 4) Thread.sleep(700)
+        }
+        throw last ?: IllegalStateException("TCP mode did not answer")
+    }
+
+    private fun refused(t: Throwable): Boolean {
+        var c: Throwable? = t
+        while (c != null) { if (c is java.net.ConnectException) return true; c = c.cause }
+        return false
+    }
+
+    /** Sends `tcpip:<port>`: adbd answers, then restarts listening on that port too (as `adb tcpip` does). */
+    @Synchronized private fun restartInTcpMode(port: Int): String {
+        openStream("tcpip:$port").use { s ->
+            val input = s.openInputStream()
+            val out = StringBuilder()
+            val buf = ByteArray(256)
+            while (out.length < 200) {
+                val n = try { input.read(buf) } catch (e: Exception) { -1 }
+                if (n < 0) break
+                out.append(String(buf, 0, n))
+            }
+            return out.toString().trim()
+        }
     }
 
     /**
@@ -162,6 +205,35 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
         /** Opt-in legacy TCP adb (`adb tcpip`): the setting and its port (default 5555). */
         const val PREF_LEGACY = "adb_legacy"
         const val PREF_LEGACY_PORT = "adb_legacy_port"
+        /** F register: the user turned TCP mode off; it is then not turned on again by itself ([turnOnTcpMode]). */
+        const val PREF_AUTO_TCP_OFF = "adb_auto_tcp_off"
+        @Volatile private var tcpTriedAt = 0L
+
+        /**
+         * F register: Samsung restarts adbd when the USB cable is pulled and the helper dies with it; without Wi-Fi it
+         * could not start again (no Wireless debugging), so calls had no audio until Wi-Fi came back. While connected over
+         * Wireless debugging, this turns adbd's TCP mode on (as `adb tcpip 5555` does): after that the helper starts over
+         * 127.0.0.1 with no Wi-Fi, until the phone restarts (then the next Wi-Fi connection turns it on again).
+         * Restarts adbd, so call it only while the helper is not running. True when adbd was asked to switch.
+         */
+        fun turnOnTcpMode(ctx: Context): Boolean {
+            val app = ctx.applicationContext as? TetherApp ?: return false
+            if (!ConnectOrder.tlsSupported(Build.VERSION.SDK_INT) || app.prefs.getBoolean(PREF_AUTO_TCP_OFF, false)) return false
+            val a = instance ?: return false
+            if (!a.isConnected || a.via != "tls") return false
+            val now = System.currentTimeMillis()
+            if (now - tcpTriedAt < 10 * 60_000L) return false   // never a restart loop when a phone does not keep it
+            tcpTriedAt = now
+            val port = app.prefs.getInt(PREF_LEGACY_PORT, ConnectOrder.DEFAULT_LEGACY_PORT)
+            val reply = runCatching { a.restartInTcpMode(port) }.getOrElse { "no reply (${it.message})" }
+            app.prefs.edit().putBoolean(PREF_LEGACY, true).apply()
+            LinkLog.add("adb TCP mode turned on (port $port: $reply): the audio helper can now start again " +
+                "without Wi-Fi, until this phone restarts")
+            reset()
+            Thread.sleep(2500)   // adbd restarting
+            return true
+        }
+
         /** F register: last Wireless debugging port that worked (mDNS fallback). */
         const val PREF_TLS_PORT = "adb_tls_port"
         @Volatile private var instance: Adb? = null

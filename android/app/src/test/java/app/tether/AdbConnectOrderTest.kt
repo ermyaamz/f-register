@@ -52,4 +52,25 @@ class AdbConnectOrderTest {
         assertNull(connectInOrder(f, true, true, 5555))
         assertEquals(listOf("tls", "legacy:5555"), f.calls)
     }
+
+    @Test fun legacyFirstSkipsWirelessDebuggingWhenTcpModeAnswers() {
+        val f = Fake(ok(), ok())
+        assertEquals("legacy", connectInOrder(f, true, true, 5555, legacyFirst = true))
+        assertEquals(listOf("legacy:5555"), f.calls)
+    }
+
+    @Test fun legacyFirstFallsBackToWirelessDebuggingThenRetriesTcp() {
+        val tls = Fake(ok(), boom())
+        assertEquals("tls", connectInOrder(tls, true, true, 5555, legacyFirst = true))
+        assertEquals(listOf("legacy:5555", "tls"), tls.calls)
+        val none = Fake(no(), boom())
+        assertNull(connectInOrder(none, true, true, 5555, legacyFirst = true))
+        assertEquals(listOf("legacy:5555", "tls", "legacy:5555"), none.calls)
+    }
+
+    @Test fun legacyFirstNeedsTcpModeOn() {
+        val f = Fake(ok(), ok())
+        assertEquals("tls", connectInOrder(f, true, false, 5555, legacyFirst = true))
+        assertEquals(listOf("tls"), f.calls)
+    }
 }

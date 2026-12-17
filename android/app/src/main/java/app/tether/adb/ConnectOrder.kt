@@ -17,15 +17,19 @@ object ConnectOrder {
 }
 
 /**
- * Wireless debugging first (when this Android has it), then, only if the user opted in, legacy TCP adb on the
- * loopback address. A failure or exception of one way never stops the other; [log] gets one line per failure.
+ * Wireless debugging first (when this Android has it), then, only if TCP mode is set up, legacy TCP adb on the
+ * loopback address. With [legacyFirst] (F register: TCP mode is on) the loopback port is tried before Wireless
+ * debugging too: it needs no Wi-Fi and no mDNS search, so the helper comes back within seconds after adbd restarts.
+ * A failure or exception of one way never stops the other; [log] gets one line per failure.
  */
-fun connectInOrder(e: AdbEndpoints, tlsSupported: Boolean, legacyEnabled: Boolean, legacyPort: Int, log: (String) -> Unit = {}): String? {
+fun connectInOrder(e: AdbEndpoints, tlsSupported: Boolean, legacyEnabled: Boolean, legacyPort: Int,
+                   legacyFirst: Boolean = false, log: (String) -> Unit = {}): String? {
+    fun legacy(): Boolean = try { e.connectLegacy(legacyPort) } catch (t: Throwable) { log("TCP adb connect failed: ${t.message}"); false }
+    if (legacyEnabled && legacyFirst && legacy()) return "legacy"
     if (tlsSupported) {
         try { if (e.connectTls()) return "tls" } catch (t: Throwable) { log("wireless debugging connect failed: ${t.message}") }
     }
-    if (legacyEnabled) {
-        try { if (e.connectLegacy(legacyPort)) return "legacy" } catch (t: Throwable) { log("TCP adb connect failed: ${t.message}") }
-    }
+    // Tried again even after a first refusal: adbd may have finished restarting while Wireless debugging was searched.
+    if (legacyEnabled && legacy()) return "legacy"
     return null
 }

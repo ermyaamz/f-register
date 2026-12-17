@@ -201,6 +201,9 @@ class HelperBridge(private val ctx: Context) {
                     (if (whyStopped() == "wifi") ": the phone is not on Wi-Fi, so it cannot start again until Wi-Fi is on for a moment" else ""))
                 // Whoever waits for an answer from this helper stops waiting now (not after its 20-25 s timeout).
                 pending?.second?.completeExceptionally(java.io.IOException("helper gone")); pending = null
+                // F register: it usually went with adbd (restarted): drop that adb session too, so the restart that
+                // follows connects fresh at once instead of waiting on a dead session first.
+                if (wasUp) Adb.reset()
             }
             runCatching { c.close() }
             onChange?.invoke()
@@ -382,6 +385,10 @@ class HelperBridge(private val ctx: Context) {
         port = newPort()
         // F register: finding the Wireless debugging port can take longer than one launch attempt (mDNS fallback scan).
         runCatching { pool.submit<Boolean> { Adb.get(ctx).ensureConnected() }.get(90, TimeUnit.SECONDS) }
+        // F register: reached over Wireless debugging, so adbd's TCP mode is off (first start after a phone restart):
+        // turn it on before the helper runs, so a USB unplug later cannot leave calls without audio (no Wi-Fi needed).
+        if (runCatching { pool.submit<Boolean> { Adb.turnOnTcpMode(ctx) }.get(20, TimeUnit.SECONDS) }.getOrDefault(false))
+            runCatching { pool.submit<Boolean> { Adb.get(ctx).ensureConnected() }.get(60, TimeUnit.SECONDS) }
         for (attempt in 1..3) {
             val f = pool.submit<String> { Adb.get(ctx).shell(launchCommand()) }
             try {
