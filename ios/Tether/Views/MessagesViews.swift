@@ -766,7 +766,12 @@ struct Bubble: View {
     /// From the hold menu: the menu closes first, then the reaction goes on the bubble. On iOS 26 the menu's icon row
     /// left the menu open after a tap (UI test recording, 2026-12-23), so it is closed here as well.
     private func chooseFromMenu(_ tapback: Tapback) {
+        #if DEBUG
+        MenuTiming.action("react")
+        if MenuTiming.variant != "system" { DispatchQueue.main.async { ContextMenus.close() } }
+        #else
         DispatchQueue.main.async { ContextMenus.close() }
+        #endif
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { choose(tapback) }
     }
 
@@ -861,7 +866,7 @@ struct Bubble: View {
 
     @ViewBuilder private func menu(_ p: ParsedMessage) -> some View {
         if canReact { ReactionMenuRow(pick: chooseFromMenu) }
-        Button { UIPasteboard.general.string = message.body } label: { Label("Copy", systemImage: "doc.on.doc") }
+        Button { MenuTiming.action("copy"); UIPasteboard.general.string = message.body } label: { Label("Copy", systemImage: "doc.on.doc") }
             .onAppear { hideKeyboard() }
         Button(action: onSelectText) { Label("Select Text", systemImage: "character.cursor.ibeam") }
         Button(action: onForward) { Label("Forward", systemImage: "arrowshape.turn.up.right") }
@@ -977,7 +982,7 @@ private struct ReactionMenuRow: View {
     var body: some View {
         if #available(iOS 17.0, *) {
             ControlGroup { buttons(Tapback.allCases) }.controlGroupStyle(.palette)
-                .menuActionDismissBehavior(.enabled)
+                .menuActionDismissBehavior(MenuTiming.variant == "own" ? .automatic : .enabled)
         } else {
             // iOS 16 fits three buttons in one menu row.
             ControlGroup { buttons(Array(Tapback.allCases.prefix(3))) }
@@ -992,6 +997,32 @@ private struct ReactionMenuRow: View {
             }
         }
     }
+}
+
+/// TEMPORARY (2026-12-24): how fast the hold menu closes, per way of closing it (-ReactClose both | own | system).
+@MainActor private enum MenuTiming {
+    static let variant = UserDefaults.standard.string(forKey: "ReactClose") ?? "both"
+
+    static func action(_ what: String) {
+        #if DEBUG
+        guard ProcessInfo.processInfo.arguments.contains("-TetherDemo") else { return }
+        let start = Date()
+        NSLog("MENUTIME %@ %@ action", variant, what)
+        func check() {
+            let open = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).contains(where: hasMenu)
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            if !open || ms > 5000 { NSLog("MENUTIME %@ %@ %@ after %d ms", variant, what, open ? "STILL OPEN" : "closed", ms); return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { check() }
+        }
+        check()
+        #endif
+    }
+
+    #if DEBUG
+    private static func hasMenu(_ v: UIView) -> Bool {
+        String(describing: type(of: v)).contains("ContextMenu") || v.subviews.contains(where: hasMenu)
+    }
+    #endif
 }
 
 /// Closes an open touch-and-hold menu, whichever view it belongs to.

@@ -3,6 +3,8 @@ name: iOS build
 # Builds the unsigned F register IPA (re-signed on the PC with Sideloadly). Manual or on push to ios/.
 on:
   push:
+    # Only main: a Dependabot branch must not take a Mac (and mail the owner when none is free).
+    branches: [main]
     paths:
       - "ios/**"
       - ".github/workflows/ios.yml"

@@ -209,7 +209,7 @@ final class MessagesUITests: TetherUITestCase {
         hold(bubble(5))
         tap(button("❤️"))
         waitGone(button("Select Text"), "the menu did not close")
-        let badge = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Reactions:' AND label CONTAINS '❤'")).firstMatch
+        let badge = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Reactions:' AND label CONTAINS '❤️'")).firstMatch
         wait(badge, "the reaction is not on the bubble")
         XCTAssertFalse(text("Send as a text message?").exists, "a reaction still asks before sending")
     }

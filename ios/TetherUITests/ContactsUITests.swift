@@ -12,7 +12,8 @@ final class ContactsUITests: TetherUITestCase {
         wait(element("favourite.info.0"))
         XCTAssertTrue(element("favourite.info.1").exists)
         XCTAssertFalse(element("favourite.info.2").exists, "a contact that is not starred is a favourite")
-        for id in [0, 1, 2, 3, 50] { wait(element("contact.\(id)"), "contact \(id) missing") }
+        // Down the list, by name (Bank, Bank Mellat, Daniel, Nima, Sara): rows below the screen are made as they scroll in.
+        for id in [3, 50, 1, 2, 0] { scrollTo(element("contact.\(id)")) }
     }
 
     func testOpenAContact() {
@@ -59,7 +60,7 @@ final class ContactsUITests: TetherUITestCase {
     func testAskEveryTimeAsksForTheSimFirst() {
         launch(["-callSim", "ask"])
         openTab("Contacts")
-        tap(element("contact.0"))
+        tap(scrollTo(element("contact.0")))
         wait(element("contact.detail"))
         tap(button("Call"))
         wait(text("Choose the SIM for this call."), "Ask every time did not ask")
@@ -83,7 +84,7 @@ final class ContactsUITests: TetherUITestCase {
     func testMessageFromAContactOpensItsConversation() {
         launch()
         openTab("Contacts")
-        tap(element("contact.0"))
+        tap(scrollTo(element("contact.0")))
         tap(button("Message"))
         wait(bubble(1), "Message on a contact did not open the conversation")
     }

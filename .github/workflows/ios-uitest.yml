@@ -54,6 +54,8 @@ jobs:
           code=$?
           grep -E "SEARCHKB|error:|XCTAssert|Test Case .*(passed|failed)|Executed" ../test.log | sort -u | tail -60
           [ $code -ne 0 ] && tail -25 ../test.log
+          xcrun simctl spawn "$SIM" log show --last 60m --style compact --predicate 'eventMessage CONTAINS "MENUTIME"' > ../menutime.log 2>/dev/null
+          grep MENUTIME ../menutime.log | tail -30
           exit $code
 
       - name: Screenshots
@@ -70,5 +72,6 @@ jobs:
           path: |
             shots
             test.log
+            menutime.log
           if-no-files-found: ignore
           retention-days: 7
