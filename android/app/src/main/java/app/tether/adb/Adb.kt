@@ -102,6 +102,13 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
         return how != null
     }
 
+    /** Over Wireless debugging only, even when TCP mode is on ([renewTrust]). */
+    @Synchronized private fun connectTlsOnly(): Boolean {
+        val ok = connectTlsRobust((ctx as? TetherApp)?.prefs)
+        via = if (ok) "tls" else null
+        return ok
+    }
+
     /** How the current connection was made: "tls" (Wireless debugging), "legacy" (TCP mode), or null. */
     @Volatile var via: String? = null
         private set
@@ -252,7 +259,7 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
         }
 
         /** F register: when Twin's key last connected ([HelperLife.trustDue]). */
-        const val PREF_TRUST_AT = "adb_trust_at"
+        const val PREF_TRUST_AT = "adb_trust_counted_at"
         @Volatile private var trustTriedAt = 0L
 
         fun trustDue(ctx: Context): Boolean {
@@ -260,14 +267,21 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
             return HelperLife.trustDue(p.getLong(PREF_TRUST_AT, 0), trustTriedAt, System.currentTimeMillis())
         }
 
-        /** F register: a fresh connection to adbd, so Android counts Twin's key as used. Changes no setting. */
+        /**
+         * F register: makes Android count Twin's key as used. Changes no setting. Two connections, in this order (seen on
+         * the Galaxy A52s, 2026-12-23): only the TCP one moves the key's `lastConnectionTime`, but adbd keeps that message
+         * until a Wireless debugging connection comes, which alone moves nothing. Without Wi-Fi it is false: tried again later.
+         */
         fun renewTrust(ctx: Context): Boolean {
             trustTriedAt = System.currentTimeMillis()
             val p = (ctx.applicationContext as? TetherApp)?.prefs ?: return false
             reset()
-            val ok = runCatching { get(ctx).shell("echo trust").contains("trust") }.getOrDefault(false)
+            val used = runCatching { get(ctx).let { it.shell("echo trust").contains("trust") && it.via == "legacy" } }.getOrDefault(false)
+            reset()
+            val ok = used && runCatching { get(ctx).connectTlsOnly() }.getOrDefault(false)
+            reset()
             if (ok) p.edit().putLong(PREF_TRUST_AT, System.currentTimeMillis()).apply()
-            Log.i(TAG, "adb key used so Android keeps it: $ok")
+            Log.i(TAG, "adb key used so Android keeps it: $ok (TCP mode: $used)")
             return ok
         }
 
