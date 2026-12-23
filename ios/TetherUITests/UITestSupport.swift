@@ -81,9 +81,14 @@ class TetherUITestCase: XCTestCase {
 
     // MARK: places
 
-    /// One of the five tabs, by its English name.
+    /// The six tabs, in the bar's order. The bar is the app's own (LinkDotsTabBar), not a system tab bar, so
+    /// `app.tabBars` finds nothing: its buttons go by identifier, "tab.<Router.Tab>".
+    static let tabs = ["recents", "contacts", "keypad", "messages", "link", "search"]
+    func tabButton(_ tab: String) -> XCUIElement { button("tab.\(tab)") }
+
+    /// One of the six tabs, by its name in `tabs` (any case).
     func openTab(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
-        tap(app.tabBars.buttons[name], file: file, line: line)
+        tap(tabButton(name.lowercased()), file: file, line: line)
     }
 
     /// The Messages tab with its list on screen.
@@ -104,8 +109,8 @@ class TetherUITestCase: XCTestCase {
     private func isInSafeViewport(_ e: XCUIElement) -> Bool {
         guard e.exists && e.isHittable else { return false }
         let w = app.windows.firstMatch.frame
-        let tabBar = app.tabBars.firstMatch
-        let bottom = tabBar.exists ? tabBar.frame.minY - 8 : w.maxY - 20
+        let tab = tabButton("messages")
+        let bottom = tab.exists ? tab.frame.minY - 8 : w.maxY - 20
         let top = w.minY + 110
         return e.frame.midY > top && e.frame.midY < bottom
     }

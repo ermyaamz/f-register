@@ -21,7 +21,7 @@ final class CallScreenUITests: TetherUITestCase {
         launch(["-TetherDemoCall"])
         tap(element("incall.end"))
         waitGone(element("incall.end"), "End did not close the call screen")
-        wait(app.tabBars.firstMatch, "the app is not back after the call")
+        wait(tabButton("recents"), "the app is not back after the call")
     }
 
     func testDialingCallHoldIsOff() {

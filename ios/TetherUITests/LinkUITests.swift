@@ -110,7 +110,7 @@ final class LinkUITests: TetherUITestCase {
 
     func testFirstCallExplainsMissingWiFiInPersian() {
         launch(["-TetherDemoNoWifi"], persian: true)
-        openTab("اتصال")
+        openTab("Link")
         tap(scrollTo(element("link.firstCall")))
         wait(app.navigationBars["آزمایش اولین تماس"])
         wait(text("برای راه‌اندازی ابزار کمکی صدا، گوشی سیم‌کارت‌دار را به وای‌فای وصل کنید."))
@@ -193,7 +193,7 @@ final class LinkUITests: TetherUITestCase {
 
     func testPairingSearchOffersHelpInPersian() {
         launch(["-TetherDemoSearching"], persian: true)
-        openTab("اتصال")
+        openTab("Link")
         wait(text("در حال جست‌وجو…"))
         wait(text("در حال جست‌وجوی گوشی اندرویدی…"))
         wait(text("تتر را روی گوشی اندرویدی باز کنید و مطمئن شوید بلوتوث هر دو دستگاه روشن است."))
