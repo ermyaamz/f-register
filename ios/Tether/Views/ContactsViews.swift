@@ -221,6 +221,7 @@ struct ContactRow: View {
             if let p = contact.phones.first {
                 Button { model.call(p.n, rememberedFor: p.n) } label: { Label("Call", systemImage: "phone") }
                 Button { message(p.n) } label: { Label("Message", systemImage: "message") }
+                ChatAppMenuItems(number: p.n)
                 Button { UIPasteboard.general.string = p.n } label: { Label("Copy Number", systemImage: "doc.on.doc") }
             }
             Button { ContactShare.present([contact]) } label: { Label("Share Contact", systemImage: "square.and.arrow.up") }
@@ -355,6 +356,7 @@ struct ContactDetailView: View {
                         }
                     }
                     .padding(.top, 2)
+                    ChatAppButtons(phones: contact.phones)
                 }
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
@@ -383,6 +385,7 @@ struct ContactDetailView: View {
                     .contextMenu {
                         Button { model.call(p.n, rememberedFor: p.n) } label: { Label("Call", systemImage: "phone") }
                         Button { openThread(p.n) } label: { Label("Message", systemImage: "message") }
+                        ChatAppMenuItems(number: p.n)
                         Button { UIPasteboard.general.string = p.n } label: { Label("Copy", systemImage: "doc.on.doc") }
                     }
                     .listRowBackground(Poster.card)

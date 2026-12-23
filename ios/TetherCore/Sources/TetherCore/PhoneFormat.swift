@@ -39,6 +39,26 @@ public enum PhoneFormat {
         return "0" + g
     }
 
+    /// The full number with its country code and no "+" ("989121234567"), as WhatsApp's and Telegram's links want it.
+    /// nil: not a number that has one (short codes, codes with `*` / `#`, a national number without a known region).
+    public static func international(_ s: String, region: String? = nil) -> String? {
+        let t = s.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty, t.allSatisfy({ allowed.contains($0) }) else { return nil }
+        var d = t.filter { $0.isASCII && $0.isNumber }
+        var full: String?
+        if t.hasPrefix("+") { full = d }
+        else if d.hasPrefix("00") { d.removeFirst(2); full = d }
+        else if let region, let cc = regionCodes[region.lowercased()] {
+            if cc == "1" {
+                if d.count == 11, d.hasPrefix("1") { full = d } else if d.count == 10 { full = "1" + d }
+            } else if d.hasPrefix("0"), d.count >= 9 {
+                full = cc + (cc == "39" ? d : String(d.dropFirst()))   // Italy keeps the 0
+            }
+        }
+        guard let full, full.count >= 8, full.count <= 15, countryCode(of: full) != nil else { return nil }
+        return full
+    }
+
     // MARK: country plans
 
     private static let allowed = Set("0123456789+ -().\u{00A0}")

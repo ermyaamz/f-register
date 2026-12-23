@@ -184,7 +184,7 @@ final class MessagesUITests: TetherUITestCase {
         openMessages()
         tap(conversation(1))
         hold(bubble(5))
-        for item in ["Copy", "React", "Select Text", "Forward", "Select", "Delete"] {
+        for item in ["❤️", "Copy", "Select Text", "Forward", "Select", "Delete"] {
             wait(button(item), "the bubble menu has no \(item)")
         }
         tap(button("Copy"))
@@ -216,15 +216,14 @@ final class MessagesUITests: TetherUITestCase {
         waitGone(app.navigationBars["New message"])
     }
 
-    func testBubbleReactAsksBeforeSending() {
+    func testBubbleReactSendsAtOnce() {
         launch()
         openMessages()
         tap(conversation(1))
         hold(bubble(5))
-        tap(button("React"))
         tap(button("❤️"))
-        wait(text("Send as a text message?"), "a reaction did not ask before sending a text")
-        dismissDialog(text("Send as a text message?"))
+        waitGone(button("Select Text"), "the menu did not close")
+        XCTAssertFalse(text("Send as a text message?").exists, "a reaction still asks before sending")
     }
 
     func testBubbleSelectThenCopyLeavesSelection() {

@@ -45,6 +45,9 @@ final class SearchKeyboardUITests: TetherUITestCase {
         wait(element("tab.search")).tap()
         let close = wait(element("search.close"))
         let keyboard = app.keyboards.firstMatch
+        // It opens without the keyboard, which comes up on a tap in the field (owner, 2026-12-23).
+        XCTAssertFalse(keyboard.waitForExistence(timeout: 2), "the keyboard came up by itself")
+        wait(element("search.field")).tap()
         let up = keyboard.waitForExistence(timeout: 6)
         settle(close)
         let shot = XCTAttachment(screenshot: app.screenshot())

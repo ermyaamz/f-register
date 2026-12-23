@@ -67,8 +67,7 @@ struct SearchView: View {
         // Owner, 2026-12-16: with the keyboard up the page still slid up (status strip gone, the X under the battery).
         // The keyboard's safe area reaches every child, so this page ignores it itself; the list makes room above.
         .ignoresSafeArea(.keyboard)
-        // The Search button opens the keyboard at once, like Phone's (owner, 2026-12-13: it took a second tap).
-        .onTabShown(.search) { focusSoon() }
+        // Search opens without the keyboard: it comes up on a tap in the field (owner, 2026-12-23).
         .onChangeCompat(of: Router.shared.tab) { t in if t != .search { focused = false } }
         .task(id: query) {
             let q = query.trimmingCharacters(in: .whitespaces)
@@ -129,6 +128,7 @@ struct SearchView: View {
                 Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .medium)).foregroundStyle(.secondary)
                 TextField("Contacts, calls and messages", text: $query)
                     .focused($focused)
+                    .accessibilityIdentifier("search.field")
                     .submitLabel(.search)
                     .onSubmit { remember(query) }
                     .autocorrectionDisabled()
@@ -163,10 +163,6 @@ struct SearchView: View {
         focused = false
         query = ""
         if Router.shared.canGoBack { Router.shared.back() } else { Router.shared.tab = .recents }
-    }
-
-    private func focusSoon() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { if Router.shared.tab == .search { focused = true } }
     }
 
     private func contactRow(_ c: Contact) -> some View {

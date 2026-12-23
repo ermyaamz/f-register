@@ -58,4 +58,19 @@ final class PhoneFormatTests: XCTestCase {
         XCTAssertTrue(SearchText.matches("0912 123", names: [], numbers: [f("+989121234567")]))
         XCTAssertTrue(SearchText.matches("(555) 010", names: [], numbers: ["+15550100001"]))
     }
+
+    func testInternationalForChatApps() {
+        func i(_ s: String, _ r: String? = "ir") -> String? { PhoneFormat.international(s, region: r) }
+        XCTAssertEqual(i("+98 912 123 4567"), "989121234567")
+        XCTAssertEqual(i("00989121234567"), "989121234567")
+        XCTAssertEqual(i("0912 123 4567"), "989121234567")
+        XCTAssertEqual(i("(555) 010-0001", "US"), "15550100001")
+        XCTAssertEqual(i("1 555 010 0001", "us"), "15550100001")
+        XCTAssertEqual(i("+15550101"), "15550101")
+        XCTAssertNil(i("0912 123 4567", nil), "a national number without a country")
+        XCTAssertNil(i("7000"))
+        XCTAssertNil(i("*140*1#"))
+        XCTAssertNil(i("MyBank"))
+        XCTAssertNil(i(""))
+    }
 }

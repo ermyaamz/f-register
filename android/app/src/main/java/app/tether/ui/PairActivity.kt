@@ -63,14 +63,14 @@ class PairActivity : Screen() {
 
         topBar(getString(R.string.ui_pair_title), true)
         val remaining = (qrUntil - System.currentTimeMillis()) / 1000
-        val codeCard = card()
+        val codeCard = card(padDp = 16)
         codeCard.gravity = Gravity.CENTER_HORIZONTAL
         if (qrUntil > 0 && remaining > 0 && app.keys.currentToken() != null) {
             codeCard.addView(ImageView(this).apply {
                 setImageBitmap(qrBitmap); adjustViewBounds = true
                 contentDescription = getString(R.string.ui_pair_scan)
             }, LinearLayout.LayoutParams(dp(232), dp(232)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(8); bottomMargin = dp(16) })
-            codeCard.addView(centered(text(getString(R.string.ui_pair_scan), 16f, medium = true)))
+            codeCard.addView(centered(text(getString(R.string.ui_pair_scan), 18f, medium = true)))
             codeCard.addView(centered(muted(getString(if (qrLegacy) R.string.pair_hint_old else R.string.ui_pair_scan_sub))),
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
             chips(codeCard, chip(getString(R.string.ui_expires_in, remaining / 60, remaining % 60), R.drawable.ic_ui_schedule) {})
@@ -84,7 +84,7 @@ class PairActivity : Screen() {
             codeCard.addView(iconCircle(R.drawable.ic_ui_qr_code_2, Tone.NEUTRAL, 56).apply {
                 (layoutParams as LinearLayout.LayoutParams).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(8); bottomMargin = dp(12) }
             })
-            codeCard.addView(centered(text(getString(R.string.ui_code_expired), 16f, medium = true)))
+            codeCard.addView(centered(text(getString(R.string.ui_code_expired), 18f, medium = true)))
             codeCard.addView(centered(muted(getString(R.string.ui_code_expired_sub))), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
 
@@ -119,8 +119,8 @@ class PairActivity : Screen() {
         content.addView(iconCircle(R.drawable.ic_ui_check_circle, Tone.OK, 80).apply {
             (layoutParams as LinearLayout.LayoutParams).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(24) }
         })
-        content.addView(centered(text(getString(R.string.ui_all_set), 22f, medium = true)))
-        content.addView(centered(text(getString(R.string.ui_all_set_body), 14f, R.color.muted)),
+        content.addView(centered(text(getString(R.string.ui_all_set), 28f, medium = true)))
+        content.addView(centered(text(getString(R.string.ui_all_set_body), 16f, R.color.muted)),
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(24) })
         val c = card()
         val linked = app.hub.targets().isNotEmpty()

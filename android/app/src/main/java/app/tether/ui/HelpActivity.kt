@@ -16,8 +16,10 @@ class HelpActivity : Screen() {
     /** One automatic helper start per visit to this screen (it also retries by itself in the background). */
     private var autoStarted = false
 
+    override fun tab() = Tabs.Tab.HELP
+
     override fun build() {
-        topBar(getString(R.string.ui_help), true)
+        topBar(getString(R.string.ui_tab_help), false)
         showProblems()
 
         val audio = card()
@@ -37,7 +39,8 @@ class HelpActivity : Screen() {
         }
         // Started through Wireless debugging and still failing (not the Wi-Fi case): most often Android has dropped
         // the pairing (it forgets it after some days unused, or when Wireless debugging is reset): pair again.
-        if (!running && h.optString("why") != "wifi" && app.hub.helper.failure != null && Build.VERSION.SDK_INT >= 30) {
+        // A banner above that already names the reason says it better.
+        if (!running && app.hub.helper.problem() == null && h.optString("why") != "wifi" && app.hub.helper.failure != null && Build.VERSION.SDK_INT >= 30) {
             audio.addView(muted(getString(R.string.helper_failed_help)).apply { setPadding(0, dp(4), 0, dp(4)) })
             audio.addView(chip(getString(R.string.pair_adb_again), R.drawable.ic_ui_wifi) { startWirelessDebuggingPairing() },
                 LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4); bottomMargin = dp(8) })
@@ -67,15 +70,13 @@ class HelpActivity : Screen() {
         val tools = card()
         row(tools, R.drawable.ic_ui_list_alt, Tone.NEUTRAL, getString(R.string.link_log), getString(R.string.ui_link_log_sub), end = chevron()) { showLinkLog() }
 
+        // The report is what an issue needs most: the screen's one filled button, with what it leaves out over it.
+        content.addView(muted(getString(R.string.ui_report_sub)).apply { textAlignment = View.TEXT_ALIGNMENT_CENTER; setPadding(0, dp(8), 0, 0) })
+        primary(getString(R.string.report_title), content) { ReportUi.send(this) { PhoneReport.build(app) } }
         // F register: private build, no GitHub links.
         content.addView(muted(getString(R.string.ui_licence, versionName())).apply {
             textAlignment = View.TEXT_ALIGNMENT_CENTER; setPadding(0, dp(8), 0, dp(8))
         })
-
-        // The report is what an issue needs most: the screen's one filled button, with what it leaves out under it.
-        bottom.addView(muted(getString(R.string.ui_report_sub)).apply { textAlignment = View.TEXT_ALIGNMENT_CENTER; setPadding(0, dp(8), 0, 0) })
-        primary(getString(R.string.report_title)) { ReportUi.send(this) { PhoneReport.build(app) } }
     }
 
-    private fun icon(res: Int) = chevron().apply { setImageResource(res) }
 }

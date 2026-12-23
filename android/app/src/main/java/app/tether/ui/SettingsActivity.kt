@@ -1,6 +1,6 @@
 package app.tether.ui
 
-import android.content.res.ColorStateList
+import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.view.Gravity
 import android.widget.LinearLayout
@@ -18,8 +18,10 @@ import app.tether.update.UpdateUi
 /** Settings: bridged calls, the phone's call screen, updates and language. */
 class SettingsActivity : Screen() {
 
+    override fun tab() = Tabs.Tab.SETTINGS
+
     override fun build() {
-        topBar(getString(R.string.ui_settings), true)
+        topBar(getString(R.string.ui_settings), false)
         microphone()
         uplinkMethod()
         callAudioFix()
@@ -49,7 +51,7 @@ class SettingsActivity : Screen() {
                 Language.set(this, tag)
                 if (Build.VERSION.SDK_INT < 33) recreate()
             }
-            r.addView(radio(tag == current), 0, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8); gravity = Gravity.CENTER_VERTICAL })
+            r.addView(radio(tag == current), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8); gravity = Gravity.CENTER_VERTICAL })
         }
 
         githubFooter()
@@ -72,7 +74,7 @@ class SettingsActivity : Screen() {
                 preference.select(method)
                 render()
             }
-            r.addView(radio(method == selection), 0, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8); gravity = Gravity.CENTER_VERTICAL })
+            r.addView(radio(method == selection), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8); gravity = Gravity.CENTER_VERTICAL })
         }
         c.addView(muted(getString(R.string.ui_uplink_method_help)).apply { setPadding(0, dp(4), 0, dp(4)) })
     }
@@ -95,7 +97,7 @@ class SettingsActivity : Screen() {
                 // A tap sets it; on the one already chosen it also forgets what the redirect modes did here, so they are tried anew.
                 Thread { app.hub.audio.setMic(choice); app.hub.pushStatus() }.start()
             }
-            r.addView(radio(choice == mic), 0, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8); gravity = Gravity.CENTER_VERTICAL })
+            r.addView(radio(choice == mic), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8); gravity = Gravity.CENTER_VERTICAL })
         }
 
         val h = app.hub.audio.helperStatus()
@@ -128,7 +130,7 @@ class SettingsActivity : Screen() {
             else -> R.string.mic_open_note
         })
         val warn = blocked || (unsupported && !inCallMusic) || (autoFailed && !vendor)
-        c.addView(text(note, 12f, if (warn) R.color.warn else R.color.muted).apply { setPadding(0, dp(8), 0, dp(4)) })
+        c.addView(text(note, 13f, if (warn) R.color.warn else R.color.muted).apply { setPadding(0, dp(8), 0, dp(4)) })
         h.optString("micPath").takeIf { it.isNotEmpty() }?.let { p ->
             c.addView(muted(when (p) {
                 "off" -> getString(R.string.mic_now_off, app.hub.helper.lastMic?.optString("mode") ?: "")
@@ -143,7 +145,7 @@ class SettingsActivity : Screen() {
                 "muted-locally-fixed" -> if (mic == MicPath.Setting.MUTE) R.string.uplink_fixed else R.string.uplink_fixed_redirect
                 "off" -> R.string.uplink_off
                 else -> R.string.uplink_unverified
-            }), 12f, if (u == "muted-locally-fixed") R.color.warn else R.color.muted).apply { setPadding(0, dp(4), 0, dp(4)) })
+            }), 13f, if (u == "muted-locally-fixed") R.color.warn else R.color.muted).apply { setPadding(0, dp(4), 0, dp(4)) })
         }
         callForwarding(c)
     }
@@ -186,10 +188,10 @@ class SettingsActivity : Screen() {
             "no-magisk" -> getString(R.string.fix_no_magisk) to true
             else -> getString(R.string.fix_no_root) to true
         }
-        c.addView(text(if (moduleBusy) getString(R.string.fix_installing) else note, 12f, if (warn && !moduleBusy) R.color.warn else R.color.muted)
+        c.addView(text(if (moduleBusy) getString(R.string.fix_installing) else note, 13f, if (warn && !moduleBusy) R.color.warn else R.color.muted)
             .apply { setPadding(0, dp(4), 0, dp(4)) })
         m.optString("error").takeIf { it.isNotEmpty() }?.let {
-            c.addView(text(getString(R.string.fix_failed, it), 12f, R.color.bad).apply { setPadding(0, dp(4), 0, dp(4)) })
+            c.addView(text(getString(R.string.fix_failed, it), 13f, R.color.bad).apply { setPadding(0, dp(4), 0, dp(4)) })
         }
         if (moduleBusy) return
         val actions = ArrayList<android.view.View>()
@@ -217,10 +219,13 @@ class SettingsActivity : Screen() {
         val FIX_SHOWN = setOf("available", "pending", "active", "inactive", "removing", "not-for", "no-root", "no-magisk")
     }
 
-    /** Android's own radio button, in the accent; the row around it takes the tap. */
+    /** The choice's mark, as in the iPhone's lists: a green tick at the end of the one chosen. The row takes the tap. */
     private fun radio(on: Boolean) = RadioButton(this).apply {
-        isChecked = on; isClickable = false; isFocusable = false
-        buttonTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(col(R.color.accent), col(R.color.muted)))
+        isChecked = on; isClickable = false; isFocusable = false; background = null
+        buttonTintList = null
+        buttonDrawable = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_checked), getDrawable(R.drawable.ic_ui_check)!!.mutate().apply { setTint(col(R.color.accent)) })
+            addState(intArrayOf(), getDrawable(R.drawable.ic_ui_check)!!.mutate().apply { alpha = 0 })
+        }
     }
 }

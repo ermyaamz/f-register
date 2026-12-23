@@ -261,7 +261,7 @@ Objects:
 ```
 Sms       {id, thread, addr, body, date, box, read, sub?}
           box: 1 inbox, 2 sent, 3 draft, 4 outbox, 5 failed, 6 queued
-Contact   {id, name, phones:[{n, type, label?}], emails:[...], photo?(base64 JPEG ≤ 96 px), starred}
+Contact   {id, name, phones:[{n, type, label?, apps?:["wa","tg"]}], emails:[...], photo?(base64 JPEG ≤ 96 px), starred}
           type: "mobile" | "home" | "work" | "main" | "other"
 CallEntry {id, num, name?, date, dur, type, sub?}
           type: 1 incoming, 2 outgoing, 3 missed, 4 voicemail, 5 rejected, 6 blocked

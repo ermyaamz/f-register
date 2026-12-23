@@ -1,5 +1,6 @@
 package app.tether.link
 
+import app.tether.ui.HelperStopped
 import app.tether.data.ScheduleRules
 import app.tether.data.Scheduled
 import app.tether.core.LinkPolicy
@@ -932,8 +933,29 @@ class Hub(private val app: TetherApp) : ConnectionListener {
 
     /** The helper is started ahead of time so answering a call never waits for an ADB launch. */
     private fun keepHelperWarm() {
-        if ((helper.connected || helper.tryConnect()) && !helper.isStale) return
-        if (app.prefs.getBoolean("adb_paired", false) || CallRegistry.wantsAudio()) helper.kick()
+        if ((helper.connected || helper.tryConnect()) && !helper.isStale) { sayStopped(null); return }
+        val paired = app.prefs.getBoolean("adb_paired", false)
+        if (paired || CallRegistry.wantsAudio()) helper.kick()
+        if (paired) sayStopped(helper.problem())
+    }
+
+    /**
+     * F register: the helper has not come back for 3 minutes and the owner can do something about it: this phone says
+     * what, once per reason, before a call finds out. Gone when the helper runs.
+     */
+    private var stoppedFor: HelperLife.Problem? = null
+    private var stoppedAt = 0L
+    private var stoppedSaid = false
+    private fun sayStopped(p: HelperLife.Problem?) {
+        val now = SystemClock.elapsedRealtime()
+        if (p != stoppedFor) {
+            stoppedFor = p; stoppedAt = now
+            if (stoppedSaid) { stoppedSaid = false; HelperStopped.show(app, null) }
+        }
+        if (p == null || stoppedSaid || now - stoppedAt < 170_000) return
+        stoppedSaid = true
+        LinkLog.add("audio helper stopped for 3 min: ${p.name.lowercase()}, told the owner")
+        HelperStopped.show(app, p)
     }
 
     /** GATT notification on the wake characteristic: reliably wakes a suspended iPhone app. */

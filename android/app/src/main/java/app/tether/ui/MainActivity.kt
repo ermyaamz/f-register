@@ -97,10 +97,15 @@ class MainActivity : Screen() {
         get() = app.prefs.getBoolean(PREF_SETUP_LATER, false)
         set(v) { app.prefs.edit().putBoolean(PREF_SETUP_LATER, v).apply() }
 
+    private var inSetup = false
+
+    override fun tab() = if (inSetup) null else Tabs.Tab.HOME
+
     override fun build() {
         val steps = steps()
         val next = steps.indexOfFirst { !it.done }
-        if (next >= 0 && !later) setup(steps, next) else home(steps.count { !it.done })
+        inSetup = next >= 0 && !later
+        if (inSetup) setup(steps, next) else home(steps.count { !it.done })
     }
 
     private fun setup(steps: List<Step>, next: Int) {
@@ -112,7 +117,7 @@ class MainActivity : Screen() {
             orientation = LinearLayout.HORIZONTAL
             steps.forEachIndexed { i, s ->
                 addView(View(this@MainActivity).apply {
-                    background = shape(if (s.done) R.color.ok else if (i == next) R.color.accent else R.color.surface, 2)
+                    background = shape(if (s.done) R.color.ok else if (i == next) R.color.accent else R.color.raised, 2)
                 }, LinearLayout.LayoutParams(0, dp(4), 1f).apply { if (i > 0) marginStart = dp(4) })
             }
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
@@ -120,11 +125,11 @@ class MainActivity : Screen() {
 
         val s = steps[next]
         content.addView(iconCircle(s.icon, Tone.ACCENT, 56).apply { (layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(16) })
-        content.addView(text(s.title, 22f, medium = true))
-        content.addView(text(s.body, 14f, R.color.muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        content.addView(text(s.title, 28f, medium = true))
+        content.addView(text(s.body, 16f, R.color.muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         s.extra?.let { content.addView(muted(it), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }) }
         if (next == 1 && !app.sims.isDialer()) dialerRequestMessage?.let {
-            content.addView(text(getString(it), 12f, R.color.warn), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            content.addView(text(getString(it), 14f, R.color.warn), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         }
         // Without Wireless debugging (no Wi-Fi), TCP debugging from a computer does the same.
 
@@ -141,9 +146,7 @@ class MainActivity : Screen() {
     }
 
     private fun home(left: Int) {
-        topBar(getString(R.string.app_name), false,
-            R.drawable.ic_ui_help to { startActivity(Intent(this, HelpActivity::class.java)) },
-            R.drawable.ic_ui_settings to { startActivity(Intent(this, SettingsActivity::class.java)) })
+        topBar(getString(R.string.app_name), false)
 
         val svc = LinkService.running
         if (svc?.peripheral?.enabled == false) banner(R.drawable.ic_ui_bluetooth_disabled, getString(R.string.ui_bt_off_title),
@@ -151,21 +154,11 @@ class MainActivity : Screen() {
             runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
         }
         showProblems()
-        // The phone's own dial pad and recent calls, for when no client is near.
-        val phone = card()
-        row(phone, R.drawable.ic_ui_dialpad, Tone.ACCENT, getString(R.string.main_phone), getString(R.string.ui_main_phone_sub),
-            end = chevron()) { startActivity(Intent(this, DialerActivity::class.java)) }
-        if (left > 0) {
-            val c = card()
-            row(c, R.drawable.ic_ui_schedule, Tone.ACCENT, getString(R.string.ui_finish_setup),
-                resources.getQuantityString(R.plurals.ui_steps_left, left, left), end = chevron()) { later = false; render() }
-        }
-
         // Status: the one thing to notice first.
         val conn = app.hub.conn
         val linked = conn?.isUp == true
         val ready = linked && helperRunning()
-        val status = card()
+        val status = card(padDp = 14)
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         top.addView(iconCircle(when { ready -> R.drawable.ic_ui_check_circle; linked -> R.drawable.ic_ui_link; else -> R.drawable.ic_ui_smartphone },
             if (linked) Tone.OK else if (app.keys.isPaired) Tone.NEUTRAL else Tone.WARN, 48).apply {
@@ -178,7 +171,7 @@ class MainActivity : Screen() {
             linked -> R.string.ui_linked
             app.keys.isPaired -> R.string.ui_waiting
             else -> R.string.state_unpaired
-        }), 16f, medium = true))
+        }), 18f, medium = true))
         texts.addView(muted(when {
             linked -> getString(R.string.ui_linked_sub, names.ifEmpty { "–" }, conn!!.transport.label)
             app.keys.isPaired -> getString(R.string.ui_waiting_sub)
@@ -201,7 +194,16 @@ class MainActivity : Screen() {
         tiles.addView(tile(audio.first, getString(R.string.ui_call_audio), audio.second) {
             startActivity(Intent(this, HelpActivity::class.java))
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
-        content.addView(tiles, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        content.addView(tiles, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
+        // The phone's own dial pad and recent calls, for when no client is near.
+        val phone = card()
+        row(phone, R.drawable.ic_ui_dialpad, Tone.ACCENT, getString(R.string.main_phone), getString(R.string.ui_main_phone_sub),
+            end = chevron()) { startActivity(Intent(this, DialerActivity::class.java)) }
+        if (left > 0) {
+            val c = card()
+            row(c, R.drawable.ic_ui_schedule, Tone.ACCENT, getString(R.string.ui_finish_setup),
+                resources.getQuantityString(R.plurals.ui_steps_left, left, left), end = chevron()) { later = false; render() }
+        }
         thisPhone()
 
         val more = card()
@@ -217,11 +219,10 @@ class MainActivity : Screen() {
         content.addView(muted(getString(R.string.ui_keep_charging)).apply {
             textAlignment = View.TEXT_ALIGNMENT_CENTER; setPadding(dp(16), dp(8), dp(16), 0)
         })
-        githubFooter()
-
-        primary(getString(if (app.keys.isPaired) R.string.ui_pair_another else R.string.ui_pair_iphone)) {
+        primary(getString(if (app.keys.isPaired) R.string.ui_pair_another else R.string.ui_pair_iphone), content) {
             startActivity(Intent(this, PairActivity::class.java))
         }
+        githubFooter()
     }
 
     /**
@@ -229,7 +230,7 @@ class MainActivity : Screen() {
      * sits in a bag; this is how its owner checks it is still fit to carry the calls.
      */
     private fun thisPhone() {
-        val c = card()
+        val c = card(padDp = 8)
         header(c, getString(R.string.ui_this_phone))
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val cells = ArrayList<View>()
@@ -258,7 +259,7 @@ class MainActivity : Screen() {
     /** One SIM or the battery: a dot and a small label, the value large, a detail under it, and signal bars for a SIM. */
     private fun cell(label: String, valueText: String, detail: String, tone: Tone, signal: Int?) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(12))
-        background = shape(R.color.background, 16)
+        background = shape(R.color.raised, 16)
         val head = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         head.addView(View(this@MainActivity).apply {
             background = android.graphics.drawable.GradientDrawable().apply {
@@ -286,7 +287,7 @@ class MainActivity : Screen() {
     /** A card with a large value over a small label: the value is what matters. */
     private fun tile(valueText: String, label: String, tone: Tone?, onClick: () -> Unit) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12))
-        background = shape(R.color.surface, 20)
+        background = shape(R.color.surface, 22); clipToOutline = true
         foreground = obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground)).let { a -> a.getDrawable(0).also { a.recycle() } }
         addView(text(valueText, 22f, when (tone) { Tone.OK -> R.color.ok; Tone.WARN -> R.color.warn; else -> R.color.text }, medium = true))
         addView(muted(label))

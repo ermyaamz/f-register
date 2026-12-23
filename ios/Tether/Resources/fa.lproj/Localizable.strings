@@ -334,9 +334,6 @@
 "These messages will be deleted from your Android phone and all your devices." = "این پیام‌ها از گوشی اندروید و همهٔ دستگاه‌هایتان حذف می‌شوند.";
 
 /* Messages: reactions sent as text */
-"React" = "واکنش";
-"Send as a text message?" = "به‌صورت پیامک ارسال شود؟";
-"SMS has no reactions, so this sends the text %@. It takes about %lld SMS." = "پیامک واکنش ندارد، بنابراین این متن ارسال می‌شود: %@. حدود %lld پیامک حساب می‌شود.";
 "Reactions: %@" = "واکنش‌ها: %@";
 
 /* Contacts: import from this iPhone */

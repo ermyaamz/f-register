@@ -2,6 +2,7 @@ package app.tether.ui
 
 import android.app.Activity
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
@@ -12,6 +13,7 @@ import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.tether.R
@@ -49,18 +51,19 @@ class CallActivity : Activity() {
         if (android.os.Build.VERSION.SDK_INT < 27) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
             android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(getColor(R.color.background))
-            setPadding(dp(16), dp(24), dp(16), dp(24))
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(16), dp(56), dp(16), dp(32))
         }
-        title = TextView(this).apply { textSize = 30f; setTextColor(getColor(R.color.text)); gravity = Gravity.CENTER }
-        state = TextView(this).apply { textSize = 16f; setTextColor(getColor(R.color.muted)); gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8)) }
+        title = TextView(this).apply { textSize = 34f; setTextColor(getColor(R.color.text)); gravity = Gravity.CENTER }
+        state = TextView(this).apply { textSize = 18f; setTextColor(getColor(R.color.muted)); gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8)) }
         second = TextView(this).apply { textSize = 14f; setTextColor(getColor(R.color.muted)); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8)) }
         digits = TextView(this).apply {
-            textSize = 22f; setTextColor(getColor(R.color.text)); gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_LTR
+            textSize = 28f; setTextColor(getColor(R.color.text)); gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_LTR
         }
-        buttons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(0, dp(24), 0, 0) }
-        root.addView(title); root.addView(state); root.addView(second); root.addView(digits); root.addView(buttons)
-        setContentView(root)
+        buttons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+        root.addView(title); root.addView(state); root.addView(second); root.addView(digits)
+        // As on the iPhone: who it is at the top, the buttons at the bottom where the thumb is.
+        root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f)); root.addView(buttons)
+        setContentView(Tabs.page(this, root))
         handle(intent)
     }
 
@@ -150,37 +153,36 @@ class CallActivity : Activity() {
                 buttons.addView(label(getString(R.string.call_choose_sim)))
                 val sims = runCatching { (application as TetherApp).sims.sims() }.getOrDefault(emptyList())
                 buttons.addView(row(sims.map { s ->
-                    round(s.optString("name"), R.color.ok, 84) { CallRegistry.selectAccount(cid, s.optInt("sub")) }
+                    round(s.optString("name"), R.drawable.ic_ui_call, R.color.ok) { CallRegistry.selectAccount(cid, s.optInt("sub")) }
                 }))
-                buttons.addView(row(listOf(round(getString(R.string.end_call), R.color.bad) { CallRegistry.end(cid) })))
+                buttons.addView(row(listOf(round(getString(R.string.end_call), END, R.color.bad) { CallRegistry.end(cid) })))
             }
             call.state == "ringing" -> {
                 val answers = CallScreen.answers(call, other)
-                val size = if (answers.size > 1) 84 else 96
-                val row = mutableListOf(round(getString(R.string.decline), R.color.bad, size) { CallRegistry.reject(cid) })
+                val row = mutableListOf(round(getString(R.string.decline), END, R.color.bad) { CallRegistry.reject(cid) })
                 for (a in answers) row += when (a) {
-                    CallScreen.Answer.ANSWER -> round(getString(R.string.answer), R.color.ok, size) { CallRegistry.answer(cid) }
-                    CallScreen.Answer.HOLD_AND_ANSWER -> round(getString(R.string.call_hold_answer), R.color.ok, size) { CallRegistry.answer(cid) }
-                    CallScreen.Answer.END_AND_ANSWER -> round(getString(R.string.call_end_answer), R.color.warn, size) { CallRegistry.endActiveAndAnswer(cid) }
+                    CallScreen.Answer.ANSWER -> round(getString(R.string.answer), R.drawable.ic_ui_call, R.color.ok) { CallRegistry.answer(cid) }
+                    CallScreen.Answer.HOLD_AND_ANSWER -> round(getString(R.string.call_hold_answer), R.drawable.ic_ui_call, R.color.ok) { CallRegistry.answer(cid) }
+                    CallScreen.Answer.END_AND_ANSWER -> round(getString(R.string.call_end_answer), R.drawable.ic_ui_call, R.color.warn) { CallRegistry.endActiveAndAnswer(cid) }
                 }
-                buttons.addView(row(row))
+                buttons.addView(row(row, gap = if (row.size > 2) 6 else 32))
             }
             !onPhone -> {
                 // Bridged to a client: as before 1.3.1, Speaker and End only (the client has mute, keypad and hold).
                 val speaker = audio?.route == CallAudioState.ROUTE_SPEAKER
                 buttons.addView(row(listOf(
-                    round(getString(R.string.speaker), if (speaker) R.color.accent else R.color.muted) { CallRegistry.speaker(!speaker) },
-                    round(getString(R.string.end_call), R.color.bad) { CallRegistry.end(cid) })))
+                    toggle(getString(R.string.speaker), R.drawable.ic_ui_volume_up, speaker) { CallRegistry.speaker(!speaker) },
+                    round(getString(R.string.end_call), END, R.color.bad) { CallRegistry.end(cid) })))
             }
             keypad -> {
                 for (line in listOf("123", "456", "789", "*0#")) buttons.addView(row(line.map { d ->
                     key(d.toString()) {
                         if (CallRegistry.dtmf(cid, d)) { digits.append(d.toString()); digits.visibility = View.VISIBLE }
                     }
-                }, gap = 10))
+                }, gap = 12))
                 buttons.addView(row(listOf(
-                    toggle(getString(R.string.call_keypad_hide), false) { keypad = false; digits.text = "" },
-                    round(getString(R.string.end_call), R.color.bad, 72) { CallRegistry.end(cid) })))
+                    toggle(getString(R.string.call_keypad_hide), R.drawable.ic_ui_dialpad, false) { keypad = false; digits.text = "" },
+                    round(getString(R.string.end_call), END, R.color.bad) { CallRegistry.end(cid) })))
             }
             else -> {
                 val muted = audio?.muted == true
@@ -192,23 +194,23 @@ class CallActivity : Activity() {
                         CallAudioState.ROUTE_BLUETOOTH -> R.string.call_route_bluetooth
                         CallAudioState.ROUTE_WIRED_HEADSET -> R.string.call_route_headset
                         else -> R.string.call_route_phone
-                    }), route != CallAudioState.ROUTE_EARPIECE) { CallRegistry.route(CallScreen.nextRoute(route, mask)) }
+                    }), if (route == CallAudioState.ROUTE_EARPIECE) R.drawable.ic_ui_smartphone else R.drawable.ic_ui_volume_up, route != CallAudioState.ROUTE_EARPIECE) { CallRegistry.route(CallScreen.nextRoute(route, mask)) }
                 } else {
                     val speaker = route == CallAudioState.ROUTE_SPEAKER
-                    toggle(getString(R.string.speaker), speaker) { CallRegistry.speaker(!speaker) }
+                    toggle(getString(R.string.speaker), R.drawable.ic_ui_volume_up, speaker) { CallRegistry.speaker(!speaker) }
                 }
                 buttons.addView(row(listOf(
-                    toggle(getString(R.string.call_mute), muted) { CallRegistry.mute(!muted) },
-                    toggle(getString(R.string.call_keypad), false, enabled = call.state == "active") { keypad = true },
+                    toggle(getString(R.string.call_mute), R.drawable.ic_ui_mic_off, muted) { CallRegistry.mute(!muted) },
+                    toggle(getString(R.string.call_keypad), R.drawable.ic_ui_dialpad, false, enabled = call.state == "active") { keypad = true },
                     routeButton)))
                 val more = mutableListOf<View>()
                 if (CallScreen.canHold(call, other)) {
                     val held = call.state == "holding"
-                    more += toggle(getString(if (held) R.string.call_resume else R.string.call_hold), held) { CallRegistry.hold(cid, !held) }
+                    more += toggle(getString(if (held) R.string.call_resume else R.string.call_hold), R.drawable.ic_ui_pause, held) { CallRegistry.hold(cid, !held) }
                 }
-                if (CallScreen.canSwap(call, other)) more += toggle(getString(R.string.call_swap), false) { CallRegistry.hold(other!!.cid, false) }
+                if (CallScreen.canSwap(call, other)) more += toggle(getString(R.string.call_swap), R.drawable.ic_ui_swap, false) { CallRegistry.hold(other!!.cid, false) }
                 if (more.isNotEmpty()) buttons.addView(row(more))
-                buttons.addView(row(listOf(round(getString(R.string.end_call), R.color.bad) { CallRegistry.end(cid) })))
+                buttons.addView(row(listOf(round(getString(R.string.end_call), END, R.color.bad) { CallRegistry.end(cid) })))
             }
         }
     }
@@ -233,37 +235,51 @@ class CallActivity : Activity() {
         text = t; textSize = 15f; setTextColor(getColor(R.color.text)); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(12))
     }
 
-    private fun row(views: List<View>, gap: Int = 12) = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-        setPadding(0, dp(gap / 2), 0, dp(gap / 2))
-        for (v in views) addView(v)
+    private fun row(views: List<View>, gap: Int = 10) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
+        setPadding(0, dp(8), 0, dp(8))
+        for (v in views) addView(v.apply { (layoutParams as LinearLayout.LayoutParams).apply { marginStart = dp(gap); marginEnd = dp(gap) } })
     }
 
-    /** A main action: a coloured circle (Answer, Decline, End). */
-    private fun round(t: String, colorId: Int, size: Int = 96, onClick: () -> Unit) = Button(this).apply {
-        text = t; isAllCaps = false; textSize = if (size < 90) 13f else 15f; setTextColor(getColor(R.color.text))
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(getColor(colorId)) }
-        layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)).apply { marginStart = dp(10); marginEnd = dp(10) }
-        setPadding(dp(6), 0, dp(6), 0)
-        setOnClickListener { onClick(); shape = ""; soon() }
-    }
+    /** A main action: a colored circle with its icon (Answer, Decline, End). */
+    private fun round(t: String, icon: Int, colorId: Int, onClick: () -> Unit) =
+        button(t, icon, R.color.text, colorId, true) { onClick(); shape = ""; soon() }
 
-    /** A call control: a dark grey circle, teal while it is on (Mute, Speaker, Hold). */
-    private fun toggle(t: String, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) = Button(this).apply {
-        text = t; isAllCaps = false; textSize = 13f; isEnabled = enabled
-        setTextColor(getColor(if (on) R.color.background else if (enabled) R.color.text else R.color.muted))
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(getColor(if (on) R.color.accent else R.color.surface)) }
-        layoutParams = LinearLayout.LayoutParams(dp(76), dp(76)).apply { marginStart = dp(10); marginEnd = dp(10) }
-        setPadding(dp(4), 0, dp(4), 0)
-        setOnClickListener { onClick(); shape = ""; soon() }
+    /** A call control: a gray circle, white with a black icon while it is on (Mute, Speaker, Hold). */
+    private fun toggle(t: String, icon: Int, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) =
+        button(t, icon, if (on) R.color.background else if (enabled) R.color.text else R.color.muted, if (on) R.color.text else R.color.key,
+            enabled) { onClick(); shape = ""; soon() }.apply { isSelected = on }
+
+    /** A round button with its name under it, as on the iPhone's call screen; the name takes the tap too. */
+    private fun button(t: String, icon: Int, iconColor: Int, colorId: Int, enabled: Boolean, onClick: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; isEnabled = enabled
+        addView(ImageView(this@CallActivity).apply {
+            // Hanging up is the same handset, turned down.
+            setImageResource(if (icon == END) R.drawable.ic_ui_call else icon); if (icon == END) rotation = 135f
+            imageTintList = ColorStateList.valueOf(getColor(iconColor)); setPadding(dp(21), dp(21), dp(21), dp(21))
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(getColor(colorId)) }
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(74), dp(74)))
+        addView(TextView(this@CallActivity).apply {
+            text = t; textSize = 14f; setTextColor(getColor(if (enabled) R.color.text else R.color.muted)); gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, 0); maxLines = 2
+        }, LinearLayout.LayoutParams(-1, -2))
+        layoutParams = LinearLayout.LayoutParams(dp(94), -2)
+        setOnClickListener { onClick() }
     }
 
     /** A keypad key: plays the tone; the buttons stay as they are. */
     private fun key(t: String, onClick: () -> Unit) = Button(this).apply {
-        text = t; isAllCaps = false; textSize = 24f; setTextColor(getColor(R.color.text))
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(getColor(R.color.surface)) }
-        layoutParams = LinearLayout.LayoutParams(dp(68), dp(68)).apply { marginStart = dp(12); marginEnd = dp(12) }
+        text = t; isAllCaps = false; textSize = 32f; setTextColor(getColor(R.color.text))
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(getColor(R.color.key)) }
+        layoutParams = LinearLayout.LayoutParams(dp(74), dp(74))
+        stateListAnimator = null; setPadding(0, 0, 0, 0)
         setOnClickListener { onClick() }
+    }
+
+    private companion object {
+        /** Stands for the hang-up icon ([button]). */
+        const val END = 0
     }
 }
 

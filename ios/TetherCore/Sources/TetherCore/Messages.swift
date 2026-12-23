@@ -80,8 +80,10 @@ public struct Phone: Codable, Equatable, Hashable, Sendable {
     public var n: String
     public var type: String
     public var label: String?
-    public init(n: String, type: String = "mobile", label: String? = nil) {
-        self.n = n; self.type = type; self.label = label
+    /// Chat apps the Android phone's contacts say this number is on: "wa" (WhatsApp), "tg" (Telegram).
+    public var apps: [String]?
+    public init(n: String, type: String = "mobile", label: String? = nil, apps: [String]? = nil) {
+        self.n = n; self.type = type; self.label = label; self.apps = apps
     }
 }
 

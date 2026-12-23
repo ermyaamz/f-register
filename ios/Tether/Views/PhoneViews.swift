@@ -292,6 +292,7 @@ struct RecentInfoView: View {
                             }
                             PosterButton(icon: "phone.fill", label: "Call", enabled: model.linkState.isConnected) { model.call(entry.num, rememberedFor: entry.num) }
                         }
+                        ChatAppButtons(phones: [Phone(n: entry.num)])
                     }
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)

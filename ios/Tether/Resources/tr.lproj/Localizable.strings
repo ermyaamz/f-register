@@ -305,9 +305,6 @@
 "Hold a word, then drag the handles to choose part of the text." = "Bir kelimeye basılı tutun, sonra metnin bir kısmını seçmek için tutamaçları sürükleyin.";
 "Delete %lld Messages" = "%lld Mesajı Sil";
 "These messages will be deleted from your Android phone and all your devices." = "Bu mesajlar Android telefonunuzdan ve tüm cihazlarınızdan silinecek.";
-"React" = "Tepki Ver";
-"Send as a text message?" = "Kısa mesaj olarak gönderilsin mi?";
-"SMS has no reactions, so this sends the text %@. It takes about %lld SMS." = "SMS'te tepki yoktur, bu yüzden bu, %@ metnini gönderir. Yaklaşık %lld SMS tutar.";
 "Reactions: %@" = "Tepkiler: %@";
 "Import from iPhone" = "iPhone'dan İçe Aktar";
 "Import Contacts" = "Kişileri İçe Aktar";

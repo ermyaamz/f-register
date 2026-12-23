@@ -10,7 +10,8 @@
           "phones": [
             {
               "n": "+10000000002",
-              "type": "mobile"
+              "type": "mobile",
+              "apps": ["tg", "wa"]
             },
             {
               "n": "+10000000003",

@@ -90,8 +90,12 @@ data class Sms(val id: Long, val thread: Long, val addr: String, val body: Strin
         .put("date", date).put("box", box).put("read", read).apply { sub?.let { put("sub", it) } }
 }
 
-data class Phone(val n: String, val type: String, val label: String? = null) {
-    fun json(): JSONObject = JSONObject().put("n", n).put("type", type).apply { label?.let { put("label", it) } }
+/** [apps]: chat apps whose own entry in this phone's contacts has the number: "wa" (WhatsApp), "tg" (Telegram). */
+data class Phone(val n: String, val type: String, val label: String? = null, val apps: List<String> = emptyList()) {
+    fun json(): JSONObject = JSONObject().put("n", n).put("type", type).apply {
+        label?.let { put("label", it) }
+        if (apps.isNotEmpty()) put("apps", JSONArray(apps))
+    }
 }
 
 data class Contact(val id: Long, val name: String, val phones: List<Phone>, val emails: List<String>,
@@ -101,7 +105,7 @@ data class Contact(val id: Long, val name: String, val phones: List<Phone>, val 
         .put("starred", starred).apply { photo?.let { put("photo", it) } }
 
     /** Rough encoded size, used to keep pages under the record limit. */
-    fun weight() = 80 + name.length * 2 + phones.size * 40 + emails.sumOf { it.length + 4 } + (photo?.length ?: 0)
+    fun weight() = 80 + name.length * 2 + phones.sumOf { 40 + if (it.apps.isEmpty()) 0 else 20 } + emails.sumOf { it.length + 4 } + (photo?.length ?: 0)
 }
 
 data class CallEntry(val id: Long, val num: String, val name: String?, val date: Long, val dur: Int, val type: Int, val sub: Int?) {

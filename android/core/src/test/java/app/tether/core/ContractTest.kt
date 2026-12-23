@@ -145,7 +145,8 @@ class ContractTest {
         for (i in 0 until items.length()) {
             val o = items.getJSONObject(i)
             val ph = o.getJSONArray("phones").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
-                .map { Phone(it.getString("n"), it.getString("type"), it.optString("label").ifEmpty { null }) }
+                .map { Phone(it.getString("n"), it.getString("type"), it.optString("label").ifEmpty { null },
+                    it.optJSONArray("apps")?.let { x -> (0 until x.length()).map { i2 -> x.getString(i2) } }.orEmpty()) }
             val em = o.getJSONArray("emails").let { a -> (0 until a.length()).map { a.getString(it) } }
             val c = Contact(o.getLong("id"), o.getString("name"), ph, em, o.optString("photo").ifEmpty { null }, o.getBoolean("starred"))
             assertSame("contact[$i]", o, c.json())

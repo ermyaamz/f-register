@@ -54,6 +54,7 @@ class LinkService : Service() {
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         runCatching { registerReceiver(usbReceiver, IntentFilter(Adb.USB_STATE)) }
         watchWifi()
+        watchDebugging()
         runCatching { TestConnectionService.register(this) }
     }
 
@@ -96,6 +97,7 @@ class LinkService : Service() {
         runCatching { unregisterReceiver(batteryReceiver) }
         runCatching { unregisterReceiver(usbReceiver) }
         runCatching { unregisterReceiver(aclReceiver) }
+        runCatching { contentResolver.unregisterContentObserver(debugObserver) }
         LinkLog.add("service stopped")
         ble?.stop()
         super.onDestroy()
@@ -182,14 +184,12 @@ class LinkService : Service() {
         cm.registerNetworkCallback(req, object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 Thread {
-                    if (Adb.hasSecureSettings(this@LinkService)) {
-                        val wasOn = Settings.Global.getInt(contentResolver, "adb_wifi_enabled", 0) == 1
-                        Adb.enableWirelessDebugging(this@LinkService)
-                        if (!wasOn) Thread.sleep(6000) // let adbd bring its TLS service up
-                    }
+                    // Not needed while the helper runs on TCP mode: on an unknown Wi-Fi Android would only ask about it.
+                    val fine = app.hub.helper.connected && Adb.tcpReady(this@LinkService)
+                    if (!fine && !Adb.wirelessOn(this@LinkService)) Adb.switchWirelessOn(this@LinkService, newWifi = true)
                     if (app.prefs.getBoolean("adb_paired", false)) {
                         for (attempt in 1..3) {
-                            val err = app.hub.helper.ensureRunning() ?: break
+                            val err = app.hub.helper.ensureRunning(90_000) ?: break
                             LinkLog.add("audio helper not started on Wi-Fi (attempt $attempt): $err")
                             if (!Adb.onWifi(this@LinkService)) break
                             Thread.sleep(2000)
@@ -201,6 +201,38 @@ class LinkService : Service() {
             // Clients learn at once that the helper now cannot start (status helper.why, issues #26, #29).
             override fun onLost(network: Network) { Thread { Thread.sleep(1500); app.hub.pushStatus() }.start() }
         })
+    }
+
+    /**
+     * F register: USB or Wireless debugging was just turned on (by hand in Developer options, or "Always allow" for this
+     * Wi-Fi): start the helper now. Before this only a new Wi-Fi connection did, so after a phone restart turning
+     * debugging on changed nothing (2026-12-23). A switch that goes off is left alone.
+     */
+    private var debugOn = false to false
+    private val debugHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val debugStart = Runnable {
+        Thread {
+            if (!app.prefs.getBoolean("adb_paired", false) || app.hub.helper.connected) return@Thread
+            val err = app.hub.helper.ensureRunning(90_000)
+            LinkLog.add("debugging turned on: audio helper " + (err?.let { "not started: $it" } ?: "running"))
+            app.hub.pushStatus()
+        }.start()
+    }
+    private val debugObserver = object : android.database.ContentObserver(debugHandler) {
+        override fun onChange(selfChange: Boolean) {
+            val now = Adb.usbDebugging(this@LinkService) to Adb.wirelessOn(this@LinkService)
+            val turnedOn = (now.first && !debugOn.first) || (now.second && !debugOn.second)
+            debugOn = now
+            if (!turnedOn) return
+            debugHandler.removeCallbacks(debugStart)
+            debugHandler.postDelayed(debugStart, 3000)   // adbd coming up
+        }
+    }
+
+    private fun watchDebugging() {
+        debugOn = Adb.usbDebugging(this) to Adb.wirelessOn(this)
+        for (k in listOf(Settings.Global.ADB_ENABLED, "adb_wifi_enabled"))
+            runCatching { contentResolver.registerContentObserver(Settings.Global.getUriFor(k), false, debugObserver) }
     }
 
     private fun notification(): Notification {

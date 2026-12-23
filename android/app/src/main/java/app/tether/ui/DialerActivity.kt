@@ -3,6 +3,7 @@ package app.tether.ui
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -14,9 +15,10 @@ import android.telecom.TelecomManager
 import android.telephony.TelephonyManager
 import android.text.format.DateUtils
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
-import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -45,24 +47,18 @@ class DialerActivity : Activity() {
         super.onCreate(savedInstanceState)
         app = application as TetherApp
         val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(32), dp(16), dp(24)); gravity = Gravity.CENTER_HORIZONTAL
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(24), dp(16), dp(Tabs.SPACE)); gravity = Gravity.CENTER_HORIZONTAL
         }
         number = EditText(this).apply {
-            hint = getString(R.string.dialer_hint); textSize = 30f; gravity = Gravity.CENTER; setTextColor(getColor(R.color.text))
-            setHintTextColor(getColor(R.color.muted)); inputType = android.text.InputType.TYPE_CLASS_PHONE
-            textDirection = View.TEXT_DIRECTION_LTR; showSoftInputOnFocus = false; background = null
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            hint = getString(R.string.dialer_hint); textSize = 34f; gravity = Gravity.CENTER; setTextColor(getColor(R.color.text))
+            setHintTextColor(getColor(R.color.icon_gray)); inputType = android.text.InputType.TYPE_CLASS_PHONE
+            textDirection = View.TEXT_DIRECTION_LTR; showSoftInputOnFocus = false; background = null; maxLines = 1
         }
-        val field = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        field.addView(number)
-        field.addView(key("⌫") { erase() }.apply {
-            contentDescription = getString(R.string.dial_delete); textSize = 20f
-            setOnLongClickListener { number.setText(""); true }
-        })
-        root.addView(field, LinearLayout.LayoutParams(-1, -2))
+        root.addView(number, LinearLayout.LayoutParams(-1, dp(72)).apply { bottomMargin = dp(8) })
         for (line in listOf("123", "456", "789", "*0#")) {
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-            for (d in line) row.addView(key(d.toString()) { type(d.toString()) }.apply {
+            // The digits keep their places in a right-to-left language too, as on any phone.
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_LTR }
+            for (d in line) row.addView(key(d) { type(d.toString()) }.apply {
                 when (d) {
                     '0' -> setOnLongClickListener { type("+"); true }
                     '1' -> setOnLongClickListener { voicemail(); true }
@@ -70,24 +66,35 @@ class DialerActivity : Activity() {
             })
             root.addView(row)
         }
-        val calls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8)) }
         val sims = runCatching { app.sims.sims() }.getOrDefault(emptyList())
-        // One Call button per SIM on a dual-SIM phone (never Android's "ask every time"), one plain button otherwise.
+        val calls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(10), 0, dp(8)) }
+        // One Call button per SIM on a dual-SIM phone (never Android's "ask every time"), one plain button otherwise,
+        // in the middle: the space before it is as wide as Delete after it.
         if (sims.size > 1) for (s in sims) calls.addView(callButton(getString(R.string.dial_on_sim, s.optString("name"))) { place(s.optInt("sub")) })
-        else calls.addView(callButton(getString(R.string.dial)) { place(sims.firstOrNull()?.optInt("sub")) })
-        root.addView(calls)
+        else {
+            calls.addView(View(this), LinearLayout.LayoutParams(dp(56), 1))
+            calls.addView(callButton(getString(R.string.dial)) { place(sims.firstOrNull()?.optInt("sub")) })
+        }
+        calls.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_ui_backspace); imageTintList = ColorStateList.valueOf(getColor(R.color.muted))
+            contentDescription = getString(R.string.dial_delete); setPadding(dp(15), dp(15), dp(15), dp(15))
+            setOnClickListener { erase() }
+            setOnLongClickListener { number.setText(""); true }
+        }, LinearLayout.LayoutParams(dp(56), dp(56)))
+        root.addView(calls, LinearLayout.LayoutParams(-1, -2))
         root.addView(TextView(this).apply {
-            text = getString(R.string.dialer_recents).uppercase(resources.configuration.locales[0]); textSize = 12f; setTypeface(typeface, Typeface.BOLD)
-            setTextColor(getColor(R.color.accent)); letterSpacing = 0.08f; setPadding(dp(4), dp(16), dp(4), dp(4))
+            text = getString(R.string.dialer_recents); textSize = 22f; setTypeface(typeface, Typeface.BOLD)
+            setTextColor(getColor(R.color.text)); setPadding(dp(4), dp(20), dp(4), dp(8))
             layoutParams = LinearLayout.LayoutParams(-1, -2); textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         })
         recents = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8))
-            background = GradientDrawable().apply { setColor(getColor(R.color.surface)); cornerRadius = dp(16).toFloat() }
+            orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(4)); clipToOutline = true
+            background = GradientDrawable().apply { setColor(getColor(R.color.surface)); cornerRadius = dp(22).toFloat() }
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
         root.addView(recents)
-        setContentView(ScrollView(this).apply { addView(root); setBackgroundColor(getColor(R.color.background)) })
+        val scroll = ScrollView(this).apply { addView(root); isVerticalScrollBarEnabled = false }
+        setContentView(Tabs.page(this, scroll).apply { addView(Tabs.bar(this@DialerActivity, Tabs.Tab.KEYPAD) { scroll.smoothScrollTo(0, 0) }) })
         fill(intent)
     }
 
@@ -167,17 +174,20 @@ class DialerActivity : Activity() {
     private fun showRecents(list: List<CallEntry>, names: List<String?>) {
         recents.removeAllViews()
         if (list.isEmpty()) {
-            recents.addView(text(getString(R.string.dialer_recents_empty), R.color.muted, 14f))
+            recents.addView(text(getString(R.string.dialer_recents_empty), R.color.muted, 15f).apply { setPadding(dp(16), dp(12), dp(16), dp(12)) })
             return
         }
         for ((i, e) in list.withIndex()) {
             val missed = e.type == CallLog.Calls.MISSED_TYPE
+            if (i > 0) recents.addView(View(this).apply { setBackgroundColor(getColor(R.color.hairline)) },
+                LinearLayout.LayoutParams(-1, maxOf(1, dp(1) / 2)).apply { marginStart = dp(16) })
             val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(8)); isClickable = true
+                orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(9), dp(16), dp(9)); isClickable = true
+                background = pressed()
                 // A tap puts the number in the field; Call (on the SIM chosen) places it.
                 setOnClickListener { number.setText(e.num); number.setSelection(number.text.length) }
             }
-            row.addView(text(names[i] ?: e.num.ifEmpty { getString(R.string.unknown_caller) }, if (missed) R.color.bad else R.color.text, 16f))
+            row.addView(text(names[i] ?: e.num.ifEmpty { getString(R.string.unknown_caller) }, if (missed) R.color.bad else R.color.text, 17f))
             val kind = getString(when (e.type) {
                 CallLog.Calls.MISSED_TYPE -> R.string.call_type_missed
                 CallLog.Calls.OUTGOING_TYPE -> R.string.call_type_out
@@ -203,18 +213,43 @@ class DialerActivity : Activity() {
         text = t; textSize = size; setTextColor(getColor(colorId)); textAlignment = View.TEXT_ALIGNMENT_VIEW_START
     }
 
-    private fun key(t: String, onClick: () -> Unit) = Button(this).apply {
-        text = t; isAllCaps = false; textSize = 26f; setTextColor(getColor(R.color.text))
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(getColor(R.color.surface)) }
-        layoutParams = LinearLayout.LayoutParams(dp(72), dp(72)).apply { setMargins(dp(12), dp(6), dp(12), dp(6)) }
+    /** What a view shows under a finger: Android's own ripple. */
+    private fun pressed() = obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground)).let { a -> a.getDrawable(0).also { a.recycle() } }
+
+    /** A round key, as on the iPhone: the digit with its letters under it. */
+    private fun key(d: Char, onClick: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(getColor(R.color.key)) }
+        clipToOutline = true; foreground = pressed()
+        layoutParams = LinearLayout.LayoutParams(dp(78), dp(78)).apply { setMargins(dp(12), dp(7), dp(12), dp(7)) }
+        addView(TextView(this@DialerActivity).apply {
+            text = d.toString(); textSize = 34f; setTextColor(getColor(R.color.text)); gravity = Gravity.CENTER; includeFontPadding = false
+        })
+        LETTERS[d]?.let { l ->
+            addView(TextView(this@DialerActivity).apply {
+                text = l; textSize = 10f; letterSpacing = 0.18f; setTextColor(getColor(R.color.text)); gravity = Gravity.CENTER; includeFontPadding = false
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); setPadding(dp(2), dp(1), 0, 0)
+            })
+        }
+        setOnClickListener { performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); onClick() }
+    }
+
+    private fun callButton(t: String, onClick: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+        background = GradientDrawable().apply { cornerRadius = dp(32).toFloat(); setColor(getColor(R.color.ok)) }
+        clipToOutline = true; foreground = pressed(); setPadding(dp(12), 0, dp(12), 0)
+        layoutParams = LinearLayout.LayoutParams(0, dp(64), 1f).apply { setMargins(dp(5), 0, dp(5), 0) }
+        addView(ImageView(this@DialerActivity).apply {
+            setImageResource(R.drawable.ic_ui_call); imageTintList = ColorStateList.valueOf(getColor(R.color.text))
+        }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(8) })
+        addView(TextView(this@DialerActivity).apply {
+            text = t; textSize = 17f; setTextColor(getColor(R.color.text)); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        })
         setOnClickListener { onClick() }
     }
 
-    private fun callButton(t: String, onClick: () -> Unit) = Button(this).apply {
-        text = t; isAllCaps = false; textSize = 15f; setTextColor(getColor(R.color.text))
-        background = GradientDrawable().apply { cornerRadius = dp(36).toFloat(); setColor(getColor(R.color.ok)) }
-        layoutParams = LinearLayout.LayoutParams(-2, dp(72)).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) }
-        minWidth = dp(96); setPadding(dp(16), 0, dp(16), 0)
-        setOnClickListener { onClick() }
+    private companion object {
+        val LETTERS = mapOf('2' to "ABC", '3' to "DEF", '4' to "GHI", '5' to "JKL", '6' to "MNO", '7' to "PQRS", '8' to "TUV", '9' to "WXYZ", '0' to "+")
     }
 }

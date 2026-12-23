@@ -23,6 +23,36 @@ class HelperLifeTest {
         assertNull(HelperLife.why(running = false, sdk = 29, wifi = false, adbWifi = false, legacy = false))
     }
 
+    /** 2026-12-23: the phone was switched off and on; TCP mode was gone but still believed to be there. */
+    @Test fun tcpModeCountsOnlyUntilTheNextRestart() {
+        assertTrue(HelperLife.tcpReady(legacy = true, setAtBoot = 41, boot = 41))
+        assertFalse(HelperLife.tcpReady(legacy = true, setAtBoot = 41, boot = 42))
+        assertFalse("set up by an older version: not known yet", HelperLife.tcpReady(legacy = true, setAtBoot = -1, boot = 42))
+        assertTrue("no boot count on this phone", HelperLife.tcpReady(legacy = true, setAtBoot = -1, boot = 0))
+        assertFalse(HelperLife.tcpReady(legacy = false, setAtBoot = 42, boot = 42))
+        assertEquals("wifi", HelperLife.why(false, 34, wifi = false, adbWifi = false, legacy = HelperLife.tcpReady(true, 41, 42)))
+    }
+
+    @Test fun saysWhatTheOwnerCanDo() {
+        fun p(why: String? = null, usb: Boolean = true, wireless: Boolean = true, lost: Boolean = false, tcp: Boolean = false, running: Boolean = false) =
+            HelperLife.problem(running, why, usb, wireless, lost, tcp)
+        assertEquals(HelperLife.Problem.WIFI, p(why = "wifi", wireless = false))
+        assertEquals(HelperLife.Problem.NETWORK, p(wireless = false))
+        assertEquals(HelperLife.Problem.PAIRING, p(lost = true))
+        assertEquals(HelperLife.Problem.DEBUGGING, p(usb = false, wireless = false))
+        assertNull(p())
+        assertNull(p(wireless = false, tcp = true))
+        assertNull(p(why = "wifi", lost = true, running = true))
+    }
+
+    @Test fun androidsQuestionDoesNotComeBackEveryMinute() {
+        val min = 60_000L
+        assertFalse(HelperLife.mayTurnOnAgain(min, 0)); assertTrue(HelperLife.mayTurnOnAgain(2 * min, 0))
+        assertFalse(HelperLife.mayTurnOnAgain(9 * min, 1)); assertTrue(HelperLife.mayTurnOnAgain(10 * min, 1))
+        assertFalse(HelperLife.mayTurnOnAgain(59 * min, 2)); assertTrue(HelperLife.mayTurnOnAgain(60 * min, 2))
+        assertFalse(HelperLife.mayTurnOnAgain(5 * 60 * min, 9)); assertTrue(HelperLife.mayTurnOnAgain(6 * 60 * min, 9))
+    }
+
     @Test fun onlyWirelessDebuggingKeepsTheHelperUp() {
         assertTrue(HelperLife.needsWifi(running = true, sdk = 33, usbDebugging = false))
         assertFalse(HelperLife.needsWifi(running = true, sdk = 33, usbDebugging = true))

@@ -30,6 +30,30 @@ final class ContactsUITests: TetherUITestCase {
         wait(element("contacts.list"))
     }
 
+    /// Tapping the tab you are on goes back to its start (owner, 2026-12-23): the contact closes and the list is back.
+    func testTappingTheTabAgainGoesBackToTheList() {
+        launch()
+        openTab("Contacts")
+        tap(element("contact.2"))
+        wait(element("contact.detail"), "a contact's page did not open")
+        element("tab.contacts").tap()
+        waitGone(element("contact.detail"), "the contact stayed open after the tab was tapped again")
+        waitHittable(element("contact.2"))
+    }
+
+    /// WhatsApp and Telegram on a contact with a full number; none for a short code.
+    func testChatAppsOnAContact() {
+        launch(["-TetherDemoChatApps"])
+        openTab("Contacts")
+        tap(element("contact.2"))
+        wait(element("contact.chat.wa"), "no WhatsApp button")
+        XCTAssertTrue(element("contact.chat.tg").exists, "no Telegram button")
+        goBack()
+        tap(element("contact.3"))
+        wait(element("contact.detail"))
+        XCTAssertFalse(element("contact.chat.wa").exists, "WhatsApp offered for a short code")
+    }
+
     /// Link › SIM for calls › Ask every time (#81): a contact's Call asks which SIM, by name, before the call starts;
     /// Cancel calls nobody.
     func testAskEveryTimeAsksForTheSimFirst() {

@@ -65,6 +65,12 @@
     <string name="helper_starting">Ses yardımcısı başlatılıyor…</string>
     <string name="helper_started">Ses yardımcısı çalışıyor</string>
     <string name="helper_failed_help">Twin kendi kendine denemeyi sürdürür (Wi-Fi bağlandığında, aramalar arasında ve bir arama başladığında). Başarısız olmaya devam ederse büyük olasılıkla Android bu telefonun kablosuz hata ayıklama eşleştirmesini düşürmüştür (birkaç gün kullanılmayınca veya kablosuz hata ayıklama sıfırlanınca bunu yapar): Geliştirici seçenekleri › Kablosuz hata ayıklama › Eşleştirme kodu ile cihazı eşleştir\'deki kodla yeniden eşleştirin.</string>
+    <string name="helper_fix_title">Arama sesi kapalı</string>
+    <string name="helper_fix_wifi">Bu telefonda Wi-Fi\'ı kısa süre açın. Android yeniden başladıktan sonra buna bir kez ihtiyaç duyar; ardından Twin ses yardımcısını kendisi başlatır ve Wi-Fi olmadan da sürer.</string>
+    <string name="helper_fix_network">Android bu Wi-Fi ağında kablosuz hata ayıklamaya henüz izin vermiyor. Geliştirici seçeneklerinde Kablosuz hata ayıklamayı açın, \"Bu ağda her zaman izin ver\" kutusunu işaretleyin ve İzin ver\'e dokunun. Gerisini Twin yapar.</string>
+    <string name="helper_fix_pairing">Android Twin\'i unuttu. Kablosuz hata ayıklamayı 6 haneli kodla yeniden eşleyin; bir dakika sürer.</string>
+    <string name="helper_fix_debugging">USB hata ayıklama ve kablosuz hata ayıklama kapalı. Geliştirici seçeneklerinde USB hata ayıklamayı açın; gerisini Twin yapar.</string>
+    <string name="helper_fix_open">Geliştirici seçeneklerini aç</string>
     <string name="pair_adb_again">Kablosuz hata ayıklamayı yeniden eşleştir</string>
     <string name="helper_why_wifi">Ses yardımcısı başlayamıyor: bu telefon Wi-Fi\'da değil, bu yüzden Android kablosuz hata ayıklamayı kapattı. Başlatmak için Wi-Fi\'a bağlanın. Wi-Fi\'ı olmayan bir telefon için TCP hata ayıklamayı kurun (Kurulum).</string>
     <string name="helper_needs_wifi">Bu telefon Wi-Fi\'dan ayrılınca arama sesi durur: Android kablosuz hata ayıklamayı kapatır ve ses yardımcısını da durdurur. USB hata ayıklama açıkken yardımcı Wi-Fi olmadan da çalışmaya devam eder (kablo gerekmez; bazı bankacılık uygulamaları bu açıkken çalışmaz).</string>
@@ -295,6 +301,8 @@
     <string name="ui_updates">Güncellemeler</string>
     <string name="ui_daily_check">Güncellemeleri günde bir kez denetle</string>
     <string name="ui_help">Yardım ve tanılama</string>
+    <string name="ui_tab_home">Ana Sayfa</string>
+    <string name="ui_tab_help">Yardım</string>
     <string name="ui_not_set_up">kurulmadı</string>
     <string name="ui_pair_again">Yeniden eşleştir</string>
     <string name="ui_tcp">TCP hata ayıklama</string>

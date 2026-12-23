@@ -299,6 +299,8 @@ class HelperBridge(private val ctx: Context) {
             "</dev/null >/data/local/tmp/tether-helper.log 2>&1 &); sleep 1; echo launched"
     }
 
+    private val NO_WIFI = "the Android phone is not on Wi-Fi, so Wireless debugging is off and the helper cannot start"
+
     /** Switches Samsung's call-forwarding mode off without the helper's server. */
     fun callFwdOffCommand(): String =
         "CLASSPATH=${ctx.applicationInfo.sourceDir} app_process / app.tether.helper.HelperMain callfwd off 2>&1"
@@ -379,12 +381,15 @@ class HelperBridge(private val ctx: Context) {
         }
         if (connected || tryConnect()) return null
         // No adbd to reach without Wi-Fi (Wireless debugging is off): say so instead of three ADB attempts (#26, #29).
-        if (whyStopped() == "wifi") return "the Android phone is not on Wi-Fi, so Wireless debugging is off and the helper cannot start"
+        if (whyStopped() == "wifi" && !legacy()) return NO_WIFI
         var last = "helper did not connect"
         token = newToken()   // a fresh token for every launch
         port = newPort()
         // F register: finding the Wireless debugging port can take longer than one launch attempt (mDNS fallback scan).
-        runCatching { pool.submit<Boolean> { Adb.get(ctx).ensureConnected() }.get(90, TimeUnit.SECONDS) }
+        // Wireless debugging is off after a phone restart: turned on first, whatever the reason for this start. When the
+        // setting says on and still no adbd answers, it is switched off and on once.
+        if (!Adb.tcpReady(ctx) && !Adb.wirelessOn(ctx)) Adb.switchWirelessOn(ctx)
+        if (!reachAdbd() && !(!Adb.pairingLost && Adb.switchWirelessOn(ctx) && reachAdbd())) return whyNoAdbd()
         // F register: reached over Wireless debugging, so adbd's TCP mode is off (first start after a phone restart):
         // turn it on before the helper runs, so a USB unplug later cannot leave calls without audio (no Wi-Fi needed).
         if (runCatching { pool.submit<Boolean> { Adb.turnOnTcpMode(ctx) }.get(20, TimeUnit.SECONDS) }.getOrDefault(false))
@@ -414,6 +419,24 @@ class HelperBridge(private val ctx: Context) {
         return last
     }
 
+    /** Connects to the phone's own adbd; a connect that hangs is thrown away. */
+    private fun reachAdbd(): Boolean {
+        val f = pool.submit<Boolean> { Adb.get(ctx).ensureConnected() }
+        return try { f.get(60, TimeUnit.SECONDS) } catch (t: Throwable) { f.cancel(true); Adb.reset(); false }
+    }
+
+    /** What the owner can do about a helper that does not start; null while it runs or when nothing is known. */
+    fun problem(): HelperLife.Problem? = HelperLife.problem(connected, whyStopped(), Adb.usbDebugging(ctx), Adb.wirelessOn(ctx),
+        Adb.pairingLost, Adb.tcpReady(ctx))
+
+    private fun whyNoAdbd(): String = when (problem()) {
+        HelperLife.Problem.WIFI -> NO_WIFI
+        HelperLife.Problem.DEBUGGING -> "USB debugging and Wireless debugging are turned off on the Android phone"
+        HelperLife.Problem.PAIRING -> "Android no longer knows Twin: pair Wireless debugging again in Twin on the Android phone"
+        HelperLife.Problem.NETWORK -> "Wireless debugging is not allowed on this Wi-Fi: turn it on in Developer options and choose Always allow"
+        null -> "the Android phone's debugging service does not answer"
+    }
+
     fun state(): JSONObject {
         val info = lastInfo
         val u = lastUplink
@@ -435,7 +458,7 @@ class HelperBridge(private val ctx: Context) {
                 val usb = Adb.usbDebugging(ctx)
                 if (HelperLife.needsWifi(connected, android.os.Build.VERSION.SDK_INT, usb)) put("needsWifi", true)
                 // Samsung restarts adbd when the USB cable is pulled: without Wi-Fi the helper would not come back.
-                if (HelperLife.stopsOnUnplug(connected, android.os.Build.VERSION.SDK_INT, usb, Adb.usbConnected(ctx), Adb.onWifi(ctx), Adb.samsung, legacy()))
+                if (HelperLife.stopsOnUnplug(connected, android.os.Build.VERSION.SDK_INT, usb, Adb.usbConnected(ctx), Adb.onWifi(ctx), Adb.samsung, Adb.tcpReady(ctx)))
                     put("stopsOnUnplug", true)
             }
     }
@@ -446,9 +469,9 @@ class HelperBridge(private val ctx: Context) {
     /** The helper is not running and cannot start now (no Wi-Fi): status `helper.why`. */
     fun cannotStart(): String? = whyStopped()
 
-    /** Status `helper.why` (see [HelperLife.why]). */
+    /** Status `helper.why` (see [HelperLife.why]). TCP mode counts only since the phone's last restart. */
     private fun whyStopped(): String? = HelperLife.why(connected, android.os.Build.VERSION.SDK_INT, Adb.onWifi(ctx),
-        android.provider.Settings.Global.getInt(ctx.contentResolver, "adb_wifi_enabled", 0) == 1, legacy())
+        android.provider.Settings.Global.getInt(ctx.contentResolver, "adb_wifi_enabled", 0) == 1, Adb.tcpReady(ctx))
 
     /** Status `silent` from the start INFO's [atStart] and the latest uplink / mic reports. */
     private fun silentNow(atStart: String, u: JSONObject?, mic: JSONObject?): String = when {

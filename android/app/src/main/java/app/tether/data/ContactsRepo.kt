@@ -26,6 +26,7 @@ class ContactsRepo(private val ctx: Context) {
     /** Hash of every raw contact's (id, version), or null if the provider could not be read. */
     fun version(): String? {
         val md = MessageDigest.getInstance("SHA-1")
+        md.update("apps1;".toByteArray())   // what a contact carries changed (chat apps): clients read them once more
         try {
             cr.query(RawContacts.CONTENT_URI, arrayOf(RawContacts._ID, RawContacts.VERSION),
                 "${RawContacts.DELETED} = 0", null, RawContacts._ID)?.use { c ->
@@ -65,9 +66,28 @@ class ContactsRepo(private val ctx: Context) {
         } catch (e: RuntimeException) {
             return null
         }
+        val apps = chatApps()
         return byId.values.map { b ->
-            Contact(b.id, b.name, b.phones, b.emails, if (withPhotos) b.photo?.let(::thumbnail) else null, b.starred)
+            val phones = if (apps.isEmpty()) b.phones else b.phones.map { p -> apps[numberKey(p.n)]?.let { p.copy(apps = it.sorted()) } ?: p }
+            Contact(b.id, b.name, phones, b.emails, if (withPhotos) b.photo?.let(::thumbnail) else null, b.starred)
         }
+    }
+
+    /** Which numbers WhatsApp and Telegram marked in this phone's contacts, by [numberKey]; empty when neither syncs them. */
+    private fun chatApps(): Map<String, Set<String>> {
+        val out = HashMap<String, MutableSet<String>>()
+        try {
+            cr.query(Data.CONTENT_URI, arrayOf(Data.MIMETYPE, Data.DATA1, Data.DATA3),
+                "${Data.MIMETYPE} IN (${ChatApps.MIMES.keys.joinToString { "?" }})", ChatApps.MIMES.keys.toTypedArray(), null)?.use { c ->
+                while (c.moveToNext()) {
+                    val app = ChatApps.MIMES[c.getString(0)] ?: continue
+                    ChatApps.key(app, c.getString(1), c.getString(2))?.let { out.getOrPut(it) { HashSet() }.add(app) }
+                }
+            }
+        } catch (e: RuntimeException) {
+            Log.w("Tether", "chat apps not read: ${e.message}")
+        }
+        return out
     }
 
     private class Builder(val id: Long, val name: String, val starred: Boolean, val photo: String?) {

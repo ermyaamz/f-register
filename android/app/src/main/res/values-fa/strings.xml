@@ -68,6 +68,12 @@
     <string name="helper_starting">دستیار صدا در حال شروع است…</string>
     <string name="helper_started">دستیار صدا در حال اجراست</string>
     <string name="helper_failed_help">Twin خودش دوباره تلاش می‌کند (وقتی وای‌فای وصل می‌شود، بین تماس‌ها و وقتی تماسی شروع می‌شود). اگر باز هم اجرا نشد، احتمالاً اندروید جفت‌شدن Wireless debugging این گوشی را فراموش کرده است (بعد از چند روز استفاده‌نشدن، یا وقتی Wireless debugging بازنشانی شود): دوباره جفت کنید، با کد Developer options › Wireless debugging › Pair device with pairing code.</string>
+    <string name="helper_fix_title">صدای تماس قطع است</string>
+    <string name="helper_fix_wifi">وای‌فای این گوشی را چند لحظه روشن کنید. اندروید بعد از هر بار روشن شدن یک بار به آن نیاز دارد؛ بعد Twin خودش بخش صدا را راه می‌اندازد و بدون وای‌فای هم ادامه می‌دهد.</string>
+    <string name="helper_fix_network">اندروید هنوز Wireless debugging را روی این وای‌فای مجاز نکرده است. در Developer options گزینه Wireless debugging را روشن کنید، «Always allow on this network» را تیک بزنید و Allow را بزنید. بقیه را Twin انجام می‌دهد.</string>
+    <string name="helper_fix_pairing">اندروید Twin را فراموش کرده است. Wireless debugging را دوباره با کد ۶ رقمی جفت کنید؛ یک دقیقه طول می‌کشد.</string>
+    <string name="helper_fix_debugging">USB debugging و Wireless debugging هر دو خاموش هستند. در Developer options گزینه USB debugging را روشن کنید؛ بقیه را Twin انجام می‌دهد.</string>
+    <string name="helper_fix_open">باز کردن Developer options</string>
     <string name="pair_adb_again">جفت کردن دوبارهٔ Wireless debugging</string>
     <string name="helper_why_wifi">دستیار صدا راه نمی‌افتد: این گوشی به Wi-Fi وصل نیست و اندروید اشکال‌زدایی بی‌سیم را خاموش کرده است. برای راه‌اندازی به Wi-Fi وصل شوید. برای گوشی بدون Wi-Fi، اشکال‌زدایی TCP را راه بیندازید (بخش راه‌اندازی).</string>
     <string name="helper_needs_wifi">وقتی این گوشی از Wi-Fi جدا شود صدای تماس قطع می‌شود: اندروید اشکال‌زدایی بی‌سیم را خاموش می‌کند و دستیار صدا هم با آن متوقف می‌شود. با روشن بودن اشکال‌زدایی USB، دستیار بدون Wi-Fi هم کار می‌کند (کابل لازم نیست؛ بعضی برنامه‌های بانکی وقتی روشن است اجرا نمی‌شوند).</string>
@@ -304,6 +310,8 @@
     <string name="ui_updates">به‌روزرسانی</string>
     <string name="ui_daily_check">بررسی روزانهٔ به‌روزرسانی</string>
     <string name="ui_help">راهنما و عیب‌یابی</string>
+    <string name="ui_tab_home">خانه</string>
+    <string name="ui_tab_help">راهنما</string>
     <string name="ui_not_set_up">راه‌اندازی نشده</string>
     <string name="ui_pair_again">جفت کردن دوباره</string>
     <string name="ui_tcp">اشکال‌زدایی TCP</string>

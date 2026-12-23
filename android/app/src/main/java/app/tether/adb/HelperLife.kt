@@ -18,6 +18,41 @@ package app.tether.adb
  * running without Wi-Fi (USB debugging on) until the next unplug.
  */
 object HelperLife {
+    /** What keeps the stopped helper from starting, when there is something the owner can do about it ([problem]). */
+    enum class Problem { WIFI, NETWORK, PAIRING, DEBUGGING }
+
+    /**
+     * F register: adbd's TCP mode lasts until the phone restarts, so [legacy] (it was turned on once) counts only when
+     * that was in this [boot] (Settings.Global.BOOT_COUNT; 0 = unknown). Before this, a restarted phone went on
+     * believing it could start the helper without Wi-Fi, and nothing said that it needed Wi-Fi (2026-12-23).
+     */
+    fun tcpReady(legacy: Boolean, setAtBoot: Int, boot: Int): Boolean = legacy && (boot <= 0 || setAtBoot == boot)
+
+    /**
+     * May Wireless debugging be turned on (or off and on) again by itself, [sinceLastMs] after the last time, when
+     * Android turned it back off [refusals] times in a row? On a Wi-Fi it does not know, Android asks "Allow wireless
+     * debugging on this network?" each time, so this must not come back every minute.
+     */
+    fun mayTurnOnAgain(sinceLastMs: Long, refusals: Int): Boolean = sinceLastMs >= when (refusals) {
+        0 -> 2 * 60_000L
+        1 -> 10 * 60_000L
+        2 -> 60 * 60_000L
+        else -> 6 * 60 * 60_000L
+    }
+
+    /**
+     * Why the helper could not be started, for the owner: no Wi-Fi ([why] "wifi"); every debugging switch off; Android
+     * no longer knows Twin's key ([pairingLost]); or Wireless debugging does not stay on, on this Wi-Fi.
+     */
+    fun problem(running: Boolean, why: String?, usbDebugging: Boolean, wirelessOn: Boolean, pairingLost: Boolean, tcpReady: Boolean): Problem? = when {
+        running || tcpReady -> null
+        why == "wifi" -> Problem.WIFI
+        !usbDebugging && !wirelessOn -> Problem.DEBUGGING
+        pairingLost -> Problem.PAIRING
+        !wirelessOn -> Problem.NETWORK
+        else -> null
+    }
+
     /**
      * Status `helper.why` while the helper is not running: "wifi" when it cannot start because the phone has no Wi-Fi
      * and so Android has turned Wireless debugging off ([adbWifi]; Android 11+, TCP debugging not set up); null otherwise.

@@ -93,7 +93,11 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
             override fun connectTls() = connectTlsRobust(prefs)
             override fun connectLegacy(port: Int) = connectLegacyPatient(port)
         }, ConnectOrder.tlsSupported(Build.VERSION.SDK_INT), legacy, port, legacyFirst = legacy) { Log.i(TAG, it) }
-        if (how == "legacy") Log.i(TAG, "adb connected over TCP mode on port $port")
+        if (how == "legacy") {
+            Log.i(TAG, "adb connected over TCP mode on port $port")
+            prefs?.edit()?.putInt(PREF_TCP_BOOT, bootCount(ctx))?.apply()
+        }
+        if (how != null) pairingLost = false
         via = how
         return how != null
     }
@@ -108,12 +112,13 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
      */
     private fun connectLegacyPatient(port: Int): Boolean {
         var last: Throwable? = null
-        for (i in 0 until 5) {
+        val tries = if (tcpReady(ctx)) 5 else 1   // the phone restarted since: TCP mode is off, no point in waiting
+        for (i in 0 until tries) {
             try { return connect("127.0.0.1", port) } catch (t: Throwable) {
                 last = t
                 if (!refused(t)) throw t
             }
-            if (i < 4) Thread.sleep(700)
+            if (i < tries - 1) Thread.sleep(700)
         }
         throw last ?: IllegalStateException("TCP mode did not answer")
     }
@@ -145,17 +150,29 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
      * loopback ephemeral ports. The working port is remembered.
      */
     private fun connectTlsRobust(prefs: android.content.SharedPreferences?): Boolean {
+        if (!onWifi(ctx) || !wirelessOn(ctx)) return false   // nothing to look for: Wireless debugging is not running
+        var refusedKey = false
         fun ok(port: Int): Boolean {
-            val good = runCatching { connect("127.0.0.1", port) }.getOrDefault(false)
+            val good = runCatching { connect("127.0.0.1", port) }.onFailure {
+                if (it is io.github.muntashirakon.adb.AdbPairingRequiredException) refusedKey = true
+                Log.i(TAG, "adb on port $port: ${it.javaClass.simpleName}")
+            }.getOrDefault(false)
             if (good) { prefs?.edit()?.putInt(PREF_TLS_PORT, port)?.apply(); Log.i(TAG, "adb connected on port $port") }
             return good
         }
         val cached = prefs?.getInt(PREF_TLS_PORT, 0) ?: 0
-        if (cached > 0 && ok(cached)) return true
-        discover(AdbMdns.SERVICE_TYPE_TLS_CONNECT, 4)?.let { (_, port) -> if (port != cached && ok(port)) return true }
-        val open = scanLoopback()
-        Log.i(TAG, "mDNS failed; loopback scan found ${open.size} open ports")
-        return open.filter { it != cached }.any { ok(it) }
+        // Each port is asked first whether adbd answers there: a connect to some other app's port waits 10 s, and a few
+        // of those used up the whole launch ("adb session timed out").
+        if (cached > 0 && AdbProbe.isAdbTls(cached) && ok(cached)) return true
+        discover(AdbMdns.SERVICE_TYPE_TLS_CONNECT, 4)?.let { (_, port) -> if ((port != cached || !refusedKey) && ok(port)) return true }
+        if (!refusedKey) {
+            val open = scanLoopback()
+            val adbd = AdbProbe.among(open)
+            Log.i(TAG, "mDNS failed; loopback scan found ${open.size} open ports, adbd on ${adbd.size}")
+            if (adbd.any { ok(it) }) return true
+        }
+        pairingLost = refusedKey
+        return false
     }
 
     /** Open TCP ports on 127.0.0.1 in Android's ephemeral range (adbd's TLS port is picked from it). */
@@ -226,7 +243,7 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
             tcpTriedAt = now
             val port = app.prefs.getInt(PREF_LEGACY_PORT, ConnectOrder.DEFAULT_LEGACY_PORT)
             val reply = runCatching { a.restartInTcpMode(port) }.getOrElse { "no reply (${it.message})" }
-            app.prefs.edit().putBoolean(PREF_LEGACY, true).apply()
+            app.prefs.edit().putBoolean(PREF_LEGACY, true).putInt(PREF_TCP_BOOT, bootCount(ctx)).apply()
             LinkLog.add("adb TCP mode turned on (port $port: $reply): the audio helper can now start again " +
                 "without Wi-Fi, until this phone restarts")
             reset()
@@ -256,6 +273,55 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
         } catch (e: SecurityException) {
             false
         }
+
+        fun wirelessOn(ctx: Context) = Settings.Global.getInt(ctx.contentResolver, "adb_wifi_enabled", 0) == 1
+
+        /** F register: how often this phone has started; TCP mode does not survive a restart ([HelperLife.tcpReady]). */
+        fun bootCount(ctx: Context): Int = Settings.Global.getInt(ctx.contentResolver, Settings.Global.BOOT_COUNT, 0)
+        const val PREF_TCP_BOOT = "adb_tcp_boot"
+        fun tcpReady(ctx: Context): Boolean {
+            val p = (ctx.applicationContext as? TetherApp)?.prefs ?: return false
+            return HelperLife.tcpReady(p.getBoolean(PREF_LEGACY, false), p.getInt(PREF_TCP_BOOT, -1), bootCount(ctx))
+        }
+
+        /** F register: adbd answered but no longer knows this app's key: only pairing again helps. */
+        @Volatile var pairingLost = false
+            private set
+
+        private var switchedAt = 0L
+        private var refusals = 0
+
+        /**
+         * F register: turns Wireless debugging on, or off and on again when the setting says on but no adbd answers
+         * (seen after a restart), and waits for adbd's TLS service. On a Wi-Fi that Android does not know it asks the
+         * owner and turns the setting back off at once: that is noticed here, and not repeated every minute
+         * ([HelperLife.mayTurnOnAgain]; [newWifi] starts over). When the owner has turned USB debugging off (Twin keeps
+         * it on), nothing is turned on behind their back. True when Wireless debugging was switched and stayed on.
+         */
+        fun switchWirelessOn(ctx: Context, newWifi: Boolean = false): Boolean = synchronized(switchLock) {
+            if (!hasSecureSettings(ctx) || !onWifi(ctx) || (!newWifi && !usbDebugging(ctx))) return false
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (newWifi) refusals = 0
+            else if (switchedAt > 0 && !HelperLife.mayTurnOnAgain(now - switchedAt, refusals)) return false
+            switchedAt = now
+            if (wirelessOn(ctx)) {
+                runCatching { Settings.Global.putInt(ctx.contentResolver, "adb_wifi_enabled", 0) }
+                Thread.sleep(1500)
+            }
+            if (!enableWirelessDebugging(ctx)) return false
+            repeat(10) {
+                Thread.sleep(500)
+                if (!wirelessOn(ctx)) {
+                    refusals++
+                    LinkLog.add("Android turned Wireless debugging back off: this Wi-Fi is not allowed for it yet")
+                    return false
+                }
+            }
+            refusals = 0
+            LinkLog.add("Wireless debugging turned on for the audio helper")
+            true
+        }
+        private val switchLock = Any()
 
         /** USB debugging is on: then adbd, and the helper it started, keep running when Wi-Fi goes (HelperLife). */
         fun usbDebugging(ctx: Context) = Settings.Global.getInt(ctx.contentResolver, Settings.Global.ADB_ENABLED, 0) == 1

@@ -91,3 +91,104 @@ struct IPhoneContactCard: UIViewControllerRepresentable {
 
     func updateUIViewController(_ vc: UINavigationController, context: Context) {}
 }
+
+/// WhatsApp and Telegram: straight from a number to its chat there (owner, 2026-12-23).
+/// iOS lets no app ask whether a number is on them, so that comes from the Android phone's contacts, where both apps
+/// mark the numbers they know (`Phone.apps`). Without such marks every number gets the apps this iPhone has.
+enum ChatApp: String, CaseIterable, Identifiable {
+    case whatsapp = "wa", telegram = "tg"
+    var id: String { rawValue }
+
+    var name: String { self == .whatsapp ? "WhatsApp" : "Telegram" }
+    var icon: String { self == .whatsapp ? "phone.bubble.left.fill" : "paperplane.fill" }
+    var color: Color {
+        self == .whatsapp ? Color(red: 0.10, green: 0.62, blue: 0.33)   // theme: ok, WhatsApp's green
+            : Color(red: 0.13, green: 0.54, blue: 0.86)   // theme: ok, Telegram's blue
+    }
+
+    /// The link that opens a chat with a number (digits with the country code).
+    func links(_ digits: String) -> [URL] {
+        (self == .whatsapp ? ["whatsapp://send?phone=", "whatsapp-smb://send?phone="] : ["tg://resolve?phone="])
+            .compactMap { URL(string: $0 + digits) }
+    }
+
+    /// The ones on this iPhone (-TetherDemoChatApps: both, for the UI tests).
+    @MainActor static var installed: [ChatApp] {
+        if ProcessInfo.processInfo.arguments.contains("-TetherDemoChatApps") { return allCases }
+        return allCases.filter { a in a.links("1").contains { UIApplication.shared.canOpenURL($0) } }
+    }
+
+    @MainActor func open(_ digits: String) {
+        if let u = links(digits).first(where: { UIApplication.shared.canOpenURL($0) }) { UIApplication.shared.open(u) }
+    }
+}
+
+/// WhatsApp / Telegram under a contact's round buttons. An app shows when it is on this iPhone and the number may be on
+/// it; a contact with several such numbers asks which one.
+struct ChatAppButtons: View {
+    @Environment(\.appModel) private var model
+    let phones: [Phone]
+    @State private var installed: [ChatApp] = []
+    /// Apps the Android phone marks numbers for; for these a number without the mark is not suggested.
+    @State private var marked: Set<String> = []
+
+    var body: some View { WithPerceptionTracking { bodyContent } }
+
+    @ViewBuilder private var bodyContent: some View {
+        HStack(spacing: 10) {
+            ForEach(installed) { app in
+                let numbers = self.numbers(app)
+                if numbers.count == 1 {
+                    Button { app.open(numbers[0].digits) } label: { label(app) }.buttonStyle(PressScale())
+                        .accessibilityIdentifier("contact.chat.\(app.rawValue)")
+                } else if numbers.count > 1 {
+                    Menu {
+                        ForEach(numbers, id: \.digits) { n in Button(model.formatted(n.shown)) { app.open(n.digits) } }
+                    } label: { label(app) }
+                    .accessibilityIdentifier("contact.chat.\(app.rawValue)")
+                }
+            }
+        }
+        .onAppear {
+            installed = ChatApp.installed
+            marked = Set(ChatApp.allCases.map(\.rawValue).filter { a in
+                model.data.contacts.contains { c in c.phones.contains { $0.apps?.contains(a) == true } }
+            })
+        }
+    }
+
+    private func numbers(_ app: ChatApp) -> [(shown: String, digits: String)] {
+        var seen = Set<String>()
+        return phones.compactMap { p in
+            if marked.contains(app.rawValue), p.apps?.contains(app.rawValue) != true { return nil }
+            guard let d = PhoneFormat.international(p.n, region: model.numberRegion), seen.insert(d).inserted else { return nil }
+            return (p.n, d)
+        }
+    }
+
+    private func label(_ app: ChatApp) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: app.icon).font(.system(size: 15, weight: .semibold))
+            Text(verbatim: app.name).font(.system(size: 15, weight: .semibold))
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 16).frame(height: 40)
+        .background(app.color, in: Capsule())
+    }
+}
+
+/// The same for a number's long-press menu: every chat app on this iPhone, whatever the marks say.
+struct ChatAppMenuItems: View {
+    @Environment(\.appModel) private var model
+    let number: String
+
+    var body: some View {
+        WithPerceptionTracking {
+            if let d = PhoneFormat.international(number, region: model.numberRegion) {
+                ForEach(ChatApp.installed) { app in
+                    Button { app.open(d) } label: { Label { Text(verbatim: app.name) } icon: { Image(systemName: app.icon) } }
+                }
+            }
+        }
+    }
+}

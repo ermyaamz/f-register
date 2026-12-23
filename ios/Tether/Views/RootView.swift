@@ -169,7 +169,8 @@ struct LinkDotsTabBar: View {
 
     private func button(_ item: Item, selected: Bool, badge: Int) -> some View {
         Button {
-            if router.tab != item.tab { router.tab = item.tab }
+            // Tapping the tab you are on (or tapping any tab twice) starts it over, as in Apple's apps.
+            if router.tab != item.tab { router.tab = item.tab } else { TabReset.run() }
         } label: {
             VStack(spacing: 2) {
                 Image(systemName: item.icon)
@@ -370,6 +371,81 @@ struct EdgeBackInstaller: UIViewRepresentable {
             .first(where: \.isKeyWindow), let v = w.snapshotView(afterScreenUpdates: false) else { return }
         views[tab]?.removeFromSuperview()
         views[tab] = v
+    }
+}
+
+/// Takes the page on screen back to its start: the first screen of its stack, scrolled to the very top (owner,
+/// 2026-12-23: two taps on Calls, Contacts, Messages or Link). Done in UIKit, so every tab gets it without each page
+/// having to keep a path and a scroll anchor.
+@MainActor enum TabReset {
+    static func run() {
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows)
+            .first(where: \.isKeyWindow), let nav = visibleStack(in: window) else { return }
+        window.endEditing(true)
+        let popped = nav.viewControllers.count > 1
+        if popped { nav.popToRootViewController(animated: true) }
+        guard let root = nav.viewControllers.first else { return }
+        if let search = root.navigationItem.searchController, search.isActive { search.isActive = false }
+        // After a pop the list is back in the window only once the slide has begun.
+        DispatchQueue.main.async { scrollToTop(root, in: nav, animated: !popped) }
+    }
+
+    /// The navigation stack of the tab in front. The tabs opened before stay in the window, invisible and behind it.
+    private static func visibleStack(in window: UIWindow) -> UINavigationController? {
+        let shown = stacks(window.rootViewController).filter { isShown($0.view) }
+        if shown.count <= 1 { return shown.first }
+        for y in [0.5, 0.35, 0.65] {
+            let point = CGPoint(x: window.bounds.midX, y: window.bounds.height * y)
+            var next: UIResponder? = window.hitTest(point, with: nil)
+            while let r = next {
+                if let nav = r as? UINavigationController { return nav }
+                next = r.next
+            }
+        }
+        return nil
+    }
+
+    private static func stacks(_ vc: UIViewController?) -> [UINavigationController] {
+        guard let vc else { return [] }
+        if let nav = vc as? UINavigationController { return nav.viewIfLoaded?.window == nil ? [] : [nav] }
+        return vc.children.flatMap { stacks($0) }
+    }
+
+    private static func isShown(_ view: UIView) -> Bool {
+        var v: UIView? = view
+        while let x = v {
+            if x.isHidden || x.alpha < 0.05 || x.layer.opacity < 0.05 { return false }
+            v = x.superview
+        }
+        return true
+    }
+
+    private static func scrollToTop(_ root: UIViewController, in nav: UINavigationController, animated: Bool) {
+        guard let list = mainScroll(in: root.view) else { return }
+        list.layer.removeAllAnimations()
+        // A collapsed large title opens only when the list goes past its present top: go that much further.
+        let title: CGFloat = nav.navigationBar.prefersLargeTitles && root.navigationItem.largeTitleDisplayMode != .never ? 52 : 0
+        let top = -list.adjustedContentInset.top
+        guard list.contentOffset.y > top + 1 else { return }   // already there
+        list.setContentOffset(CGPoint(x: list.contentOffset.x, y: top - title), animated: animated)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            guard !list.isDragging, !list.isTracking else { return }   // the user already took over
+            list.setContentOffset(CGPoint(x: list.contentOffset.x, y: -list.adjustedContentInset.top), animated: true)
+        }
+    }
+
+    /// The page's list: the largest scroll view that scrolls down (not a row of chips or a text field).
+    private static func mainScroll(in view: UIView) -> UIScrollView? {
+        var best: UIScrollView?, queue: [UIView] = [view]
+        while !queue.isEmpty {
+            let v = queue.removeFirst()
+            if let s = v as? UIScrollView, !(s is UITextView), s.bounds.height > view.bounds.height * 0.4 {
+                if best == nil || s.bounds.height > best!.bounds.height { best = s }
+                continue   // nothing inside a list can be the page's list
+            }
+            queue.append(contentsOf: v.subviews)
+        }
+        return best
     }
 }
 

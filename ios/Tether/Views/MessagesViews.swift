@@ -750,26 +750,17 @@ struct Bubble: View {
     @State private var phone: String?
     @State private var confirmDelete = false
     @State private var reactionBar = false
-    @State private var pendingReaction: PendingReaction?
-
-    /// A reaction chosen and waiting for the user's go-ahead: it goes out as a text, which the carrier charges.
-    private struct PendingReaction {
-        let text: String
-        let preview: String
-    }
 
     /// Only texts that reached or left the Android phone can be quoted.
     private var canReact: Bool { (message.box == 1 || message.box == 2) && !message.addr.isEmpty && !quotable.isEmpty }
     private var quotable: String { message.body.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    /// Sends the reaction at once, with no question (owner, 2026-12-23: hold, React, choose and confirm was too long).
     private func choose(_ tapback: Tapback) {
         // Choosing your current reaction again takes it back, as in Messages.
         let removing = reactions.contains { $0.mine && $0.emoji == tapback.emoji }
-        let short = quotable.count > 40 ? String(quotable.prefix(40)) + "…" : quotable
-        pendingReaction = PendingReaction(text: tapback.text(on: quotable, removing: removing),
-                                          // An isolate, so the English wording reads as one piece inside the Persian sentence.
-                                          preview: "\u{2068}" + tapback.text(on: short, removing: removing) + "\u{2069}")
         withAnimation { reactionBar = false }
+        onReact(tapback.text(on: quotable, removing: removing))
     }
 
     var body: some View { WithPerceptionTracking { bodyContent } }
@@ -826,25 +817,11 @@ struct Bubble: View {
         }
         .padding(.horizontal, 4)
         .padding(.top, reactions.isEmpty ? 0 : 14)
-        .confirmationDialog("Send as a text message?",
-                            isPresented: Binding(get: { pendingReaction != nil }, set: { if !$0 { pendingReaction = nil } }),
-                            titleVisibility: .visible) {
-            if let p = pendingReaction {
-                Button("Send") { onReact(p.text) }
-            }
-        } message: {
-            if let p = pendingReaction {
-                Text("SMS has no reactions, so this sends the text \(p.preview). It takes about \(SmsLength.parts(p.text)) SMS.")
-            }
-        }
         #if DEBUG
         .onAppear {   // screenshots
             let args = ProcessInfo.processInfo.arguments
             guard message.body == "We booked the table for 7:30" else { return }
             if args.contains("-TetherDemoReactionBar") { reactionBar = true }
-            if args.contains("-TetherDemoReactionConfirm") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { choose(.love) }
-            }
         }
         #endif
         .confirmationDialog("Delete Message", isPresented: $confirmDelete, titleVisibility: .visible) {
@@ -876,11 +853,9 @@ struct Bubble: View {
     }
 
     @ViewBuilder private func menu(_ p: ParsedMessage) -> some View {
+        if canReact { ReactionMenuRow(pick: choose) }
         Button { UIPasteboard.general.string = message.body } label: { Label("Copy", systemImage: "doc.on.doc") }
             .onAppear { hideKeyboard() }
-        if canReact {
-            Button { withAnimation { reactionBar = true } } label: { Label("React", systemImage: "face.smiling") }
-        }
         Button(action: onSelectText) { Label("Select Text", systemImage: "character.cursor.ibeam") }
         Button(action: onForward) { Label("Forward", systemImage: "arrowshape.turn.up.right") }
         Button(action: onSelect) { Label("Select", systemImage: "checkmark.circle") }
@@ -988,7 +963,44 @@ extension Array where Element == Sms {
     var joinedText: String { map(\.body).joined(separator: "\n") }
 }
 
-/// The six Tapback reactions, above a bubble.
+/// The six Tapback reactions as a row at the top of a bubble's menu: one tap sends.
+private struct ReactionMenuRow: View {
+    let pick: (Tapback) -> Void
+
+    var body: some View {
+        if #available(iOS 17.0, *) {
+            ControlGroup { buttons(Tapback.allCases) }.controlGroupStyle(.palette)
+        } else {
+            // iOS 16 fits three buttons in one menu row.
+            ControlGroup { buttons(Array(Tapback.allCases.prefix(3))) }
+            ControlGroup { buttons(Array(Tapback.allCases.dropFirst(3))) }
+        }
+    }
+
+    private func buttons(_ list: [Tapback]) -> some View {
+        ForEach(list, id: \.self) { t in
+            Button { pick(t) } label: {
+                Label { Text(verbatim: t.emoji) } icon: { Image(uiImage: EmojiImage.of(t.emoji)) }
+            }
+        }
+    }
+}
+
+/// An emoji as a picture: a menu's icon row shows images only, and tints any that is not drawn as it is.
+@MainActor private enum EmojiImage {
+    private static var made: [String: UIImage] = [:]
+
+    static func of(_ emoji: String) -> UIImage {
+        if let done = made[emoji] { return done }
+        let text = NSAttributedString(string: emoji, attributes: [.font: UIFont.systemFont(ofSize: 26)])
+        let size = text.size()
+        let image = UIGraphicsImageRenderer(size: size).image { _ in text.draw(at: .zero) }.withRenderingMode(.alwaysOriginal)
+        made[emoji] = image
+        return image
+    }
+}
+
+/// The six Tapback reactions, above a bubble (double tap).
 private struct ReactionBar: View {
     let current: String?
     let pick: (Tapback) -> Void
