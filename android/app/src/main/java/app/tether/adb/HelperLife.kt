@@ -41,6 +41,15 @@ object HelperLife {
     }
 
     /**
+     * Android forgets a debugging key that has not connected for 7 days (`adb_allowed_connection_time`). A helper that
+     * runs for days needs no adb connection, so Twin's own key ran out while everything worked, and after the next phone
+     * restart adbd refused it (CERTIFICATE_VERIFY_FAILED, Galaxy A52s, 2026-12-23). So the key is used once a day
+     * ([lastMs]: last time it worked); a failed try is repeated after an hour. A clock set back counts as due.
+     */
+    fun trustDue(lastMs: Long, lastTryMs: Long, now: Long): Boolean =
+        (now - lastMs >= 24 * 60 * 60_000L || now < lastMs) && (now - lastTryMs >= 60 * 60_000L || now < lastTryMs)
+
+    /**
      * Why the helper could not be started, for the owner: no Wi-Fi ([why] "wifi"); every debugging switch off; Android
      * no longer knows Twin's key ([pairingLost]); or Wireless debugging does not stay on, on this Wi-Fi.
      */

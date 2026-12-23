@@ -53,6 +53,14 @@ class HelperLifeTest {
         assertFalse(HelperLife.mayTurnOnAgain(5 * 60 * min, 9)); assertTrue(HelperLife.mayTurnOnAgain(6 * 60 * min, 9))
     }
 
+    @Test fun theKeyIsUsedOnceADay() {
+        val h = 60 * 60_000L; val now = 1_000 * h
+        assertTrue(HelperLife.trustDue(0, 0, now))                       // never used
+        assertFalse(HelperLife.trustDue(now - 23 * h, 0, now)); assertTrue(HelperLife.trustDue(now - 24 * h, 0, now))
+        assertFalse(HelperLife.trustDue(0, now - h / 2, now)); assertTrue(HelperLife.trustDue(0, now - h, now))   // failed try
+        assertTrue(HelperLife.trustDue(now + 48 * h, now + 48 * h, now)) // the clock was set back
+    }
+
     @Test fun onlyWirelessDebuggingKeepsTheHelperUp() {
         assertTrue(HelperLife.needsWifi(running = true, sdk = 33, usbDebugging = false))
         assertFalse(HelperLife.needsWifi(running = true, sdk = 33, usbDebugging = true))

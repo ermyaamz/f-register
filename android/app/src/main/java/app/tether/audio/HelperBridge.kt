@@ -356,6 +356,18 @@ class HelperBridge(private val ctx: Context) {
         }
     }
 
+    /** Once a day while the helper runs: uses the adb key, so Android does not forget it ([HelperLife.trustDue]). */
+    fun keepTrust() {
+        if (!connected || !Adb.trustDue(ctx)) return
+        if (!launching.compareAndSet(false, true)) return
+        pool.execute {
+            try {
+                val f = pool.submit<Boolean> { Adb.renewTrust(ctx) }
+                try { f.get(60, TimeUnit.SECONDS) } catch (t: Throwable) { f.cancel(true); Adb.reset() }
+            } finally { launching.set(false) }
+        }
+    }
+
     /** Waits (bounded) for a running helper; null when it is up, otherwise the reason. */
     fun ensureRunning(waitMs: Long = 25_000): String? {
         if ((connected || tryConnect()) && !isStale) return null

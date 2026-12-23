@@ -1615,6 +1615,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
             if (changed) broadcastCalls()
             // Keep the helper alive between calls too, so answering never waits for a launch.
             if (!helper.connected && app.prefs.getBoolean("adb_paired", false)) helper.kick()
+            else if (!running && !want && app.prefs.getBoolean("adb_paired", false)) helper.keepTrust()
             // A call without call audio because the helper cannot start (no Wi-Fi): the phone and the clients say so.
             runCatching { checkNoCallAudio() }.onFailure { Log.w(TAG, "no-call-audio check: ${it.message}") }
         }

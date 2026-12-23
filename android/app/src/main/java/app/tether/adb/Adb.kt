@@ -251,6 +251,26 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
             return true
         }
 
+        /** F register: when Twin's key last connected ([HelperLife.trustDue]). */
+        const val PREF_TRUST_AT = "adb_trust_at"
+        @Volatile private var trustTriedAt = 0L
+
+        fun trustDue(ctx: Context): Boolean {
+            val p = (ctx.applicationContext as? TetherApp)?.prefs ?: return false
+            return HelperLife.trustDue(p.getLong(PREF_TRUST_AT, 0), trustTriedAt, System.currentTimeMillis())
+        }
+
+        /** F register: a fresh connection to adbd, so Android counts Twin's key as used. Changes no setting. */
+        fun renewTrust(ctx: Context): Boolean {
+            trustTriedAt = System.currentTimeMillis()
+            val p = (ctx.applicationContext as? TetherApp)?.prefs ?: return false
+            reset()
+            val ok = runCatching { get(ctx).shell("echo trust").contains("trust") }.getOrDefault(false)
+            if (ok) p.edit().putLong(PREF_TRUST_AT, System.currentTimeMillis()).apply()
+            Log.i(TAG, "adb key used so Android keeps it: $ok")
+            return ok
+        }
+
         /** F register: last Wireless debugging port that worked (mDNS fallback). */
         const val PREF_TLS_PORT = "adb_tls_port"
         @Volatile private var instance: Adb? = null
