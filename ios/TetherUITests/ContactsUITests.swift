@@ -64,10 +64,10 @@ final class ContactsUITests: TetherUITestCase {
         tap(button("Call"))
         wait(text("Choose the SIM for this call."), "Ask every time did not ask")
         XCTAssertFalse(element("incall.end").exists, "the call started before a SIM was chosen")
-        dismissDialog(button("SIM 2 · Work"))
+        dismissDialog(element("callSim.1"))
         XCTAssertFalse(element("incall.end").waitForExistence(timeout: 1.5), "Cancel started the call")
         tap(button("Call"))
-        tap(wait(button("SIM 2 · Work")))
+        tap(wait(element("callSim.1")))
         wait(element("incall.end"), "choosing a SIM did not start the call")
     }
 

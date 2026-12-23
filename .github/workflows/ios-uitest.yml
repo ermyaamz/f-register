@@ -14,7 +14,7 @@ on:
 jobs:
   uitest:
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
 
@@ -35,6 +35,9 @@ jobs:
           [ -n "$id" ] || id=$(echo "$list" | grep -E "^ +iPhone" | tail -1 | grep -oE "[0-9A-F-]{36}" | head -1)
           echo "$list" | grep -E "$id"
           echo "SIM=$id" >> "$GITHUB_ENV"
+          # Started before the tests: a cold simulator once failed to launch the app and hung the run (2026-12-23).
+          xcrun simctl boot "$id" || true
+          perl -e 'alarm 420; exec @ARGV' xcrun simctl bootstatus "$id" -b | tail -2 || true
 
       - name: Test
         working-directory: ios
@@ -46,6 +49,7 @@ jobs:
           for t in $ONLY; do args+=("-only-testing:$t"); done
           xcodebuild test -project Tether.xcodeproj -scheme TetherUI -destination "id=$SIM" \
             -derivedDataPath build-test -skipMacroValidation -resultBundlePath ../ui.xcresult \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 240 \
             "${args[@]}" > ../test.log 2>&1
           code=$?
           grep -E "SEARCHKB|error:|XCTAssert|Test Case .*(passed|failed)|Executed" ../test.log | sort -u | tail -60

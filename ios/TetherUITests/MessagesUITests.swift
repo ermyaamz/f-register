@@ -36,13 +36,13 @@ final class MessagesUITests: TetherUITestCase {
         openMessages()
         tap(conversation(5))
         wait(element("thread.composer"))
-        let work = element("sim.picker")
+        let work = element("thread.sim")
         wait(work, "the SIM button is missing with two SIMs")
         XCTAssertTrue(work.label.contains("Work"), "thread 5 did not start on the SIM its texts came in on: \(work.label)")
         goBack()
         tap(conversation(1))
         wait(element("thread.composer"))
-        XCTAssertTrue(element("sim.picker").label.contains("Personal"), "thread 1: \(element("sim.picker").label)")
+        XCTAssertTrue(element("thread.sim").label.contains("Personal"), "thread 1: \(element("thread.sim").label)")
     }
 
     func testSearchShowsHitsAndOpeningOneWorks() {
@@ -72,7 +72,6 @@ final class MessagesUITests: TetherUITestCase {
         launch()
         openMessages()
         tap(element("messages.edit"))
-        tap(button("Select Messages"))
         wait(element("messages.done"))
         tap(conversation(2))
         tap(conversation(3))
@@ -96,7 +95,6 @@ final class MessagesUITests: TetherUITestCase {
         launch()
         openMessages()
         tap(element("messages.edit"))
-        tap(button("Select Messages"))
         tap(element("messages.selectAll"))
         XCTAssertEqual(wait(element("messages.selectedCount")).label, "6 Selected")
         XCTAssertTrue(button("Deselect All").exists)
@@ -109,44 +107,32 @@ final class MessagesUITests: TetherUITestCase {
     func testUnreadFilterShowsOnlyUnreadConversations() {
         launch()
         openMessages()
-        tap(element("messages.edit"))
+        tap(element("messages.filter"))
         tap(button("Unread"))
         wait(app.navigationBars["Unread"], "the title does not say Unread")
         wait(conversation(2))
         XCTAssertTrue(conversation(3).exists)
         XCTAssertTrue(conversation(4).exists)
         XCTAssertFalse(conversation(1).exists, "a read conversation is shown under Unread")
-        tap(element("messages.edit"))
+        tap(element("messages.filter"))
         tap(button("All Messages"))
         wait(conversation(1), "All Messages did not bring the read conversations back")
     }
 
-    func testReadAllMarksEverythingRead() {
+    /// The filter menu's Read All asks first: dismissed, everything stays unread; confirmed, nothing is unread.
+    func testReadAllAsksThenMarksEverythingRead() {
         launch()
         openMessages()
-        tap(element("messages.edit"))
+        tap(element("messages.filter"))
+        tap(button("Unread"))
+        wait(conversation(2))
+        tap(element("messages.filter"))
         tap(button("Read All"))
-        tap(element("messages.edit"))
-        tap(button("Unread"))
-        wait(text("No Unread Messages"), "Read All left unread conversations")
-    }
-
-    /// The unread row at the top of the list: Read All in plain sight, asked first, then nothing is unread and the row goes.
-    func testUnreadRowReadAllAsksThenMarksEverythingRead() {
-        launch()
-        openMessages()
-        // By its text: on iOS 26 the identifier also matched a row's "Mark Unread" action.
-        let unreadRow = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "^[0-9]+ unread$")).firstMatch
-        wait(unreadRow, "no unread row while conversations are unread")
-        tap(button("messages.readAllRow"))
-        // Dismissed (Cancel, or a tap outside on iOS 26+): everything stays unread.
         dismissDialog(element("messages.readAllConfirm"))
-        XCTAssertTrue(unreadRow.exists, "Cancel marked them read")
-        tap(button("messages.readAllRow"))
+        XCTAssertTrue(conversation(2).exists, "Cancel marked them read")
+        tap(element("messages.filter"))
+        tap(button("Read All"))
         tap(wait(element("messages.readAllConfirm"), "Read All did not ask"))
-        waitGone(unreadRow, "the unread row stayed after Read All")
-        tap(element("messages.edit"))
-        tap(button("Unread"))
         wait(text("No Unread Messages"), "Read All left unread conversations")
     }
 
@@ -223,6 +209,8 @@ final class MessagesUITests: TetherUITestCase {
         hold(bubble(5))
         tap(button("❤️"))
         waitGone(button("Select Text"), "the menu did not close")
+        let badge = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Reactions:' AND label CONTAINS '❤'")).firstMatch
+        wait(badge, "the reaction is not on the bubble")
         XCTAssertFalse(text("Send as a text message?").exists, "a reaction still asks before sending")
     }
 
@@ -308,13 +296,18 @@ final class MessagesUITests: TetherUITestCase {
         openMessages()
         tap(element("messages.compose"))
         wait(app.navigationBars["New message"], "the compose sheet did not open")
-        wait(element("sim.picker"), "the SIM button is missing with two SIMs")
-        XCTAssertTrue(element("sim.picker").label.contains("Work"), "a new message ignored SIM for texts: \(element("sim.picker").label)")
+        wait(sim("Work"), "the SIM buttons are missing with two SIMs")
+        XCTAssertTrue(sim("Work").isSelected, "a new message ignored SIM for texts")
+        XCTAssertFalse(sim("Personal").isSelected, "both SIMs are chosen")
         let to = element("compose.to")
         tap(to)
         to.typeText("+15550101")   // Sara Ahmadi's conversation: its texts came in on SIM 1
-        wait(element("sim.picker"))
-        XCTAssertTrue(element("sim.picker").label.contains("Personal"), "the conversation's SIM did not win: \(element("sim.picker").label)")
+        XCTAssertTrue(sim("Personal").isSelected, "the conversation's SIM did not win")
+    }
+
+    /// One of the two SIM buttons side by side in a new message, by the SIM's name.
+    private func sim(_ name: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'sim.' AND label CONTAINS %@", name)).firstMatch
     }
 
     func testComposeDisabledWhenNotLinked() {

@@ -763,6 +763,13 @@ struct Bubble: View {
         onReact(tapback.text(on: quotable, removing: removing))
     }
 
+    /// From the hold menu: the menu closes first, then the reaction goes on the bubble. On iOS 26 the menu's icon row
+    /// left the menu open after a tap (UI test recording, 2026-12-23), so it is closed here as well.
+    private func chooseFromMenu(_ tapback: Tapback) {
+        DispatchQueue.main.async { ContextMenus.close() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { choose(tapback) }
+    }
+
     var body: some View { WithPerceptionTracking { bodyContent } }
 
     @ViewBuilder private var bodyContent: some View {
@@ -853,7 +860,7 @@ struct Bubble: View {
     }
 
     @ViewBuilder private func menu(_ p: ParsedMessage) -> some View {
-        if canReact { ReactionMenuRow(pick: choose) }
+        if canReact { ReactionMenuRow(pick: chooseFromMenu) }
         Button { UIPasteboard.general.string = message.body } label: { Label("Copy", systemImage: "doc.on.doc") }
             .onAppear { hideKeyboard() }
         Button(action: onSelectText) { Label("Select Text", systemImage: "character.cursor.ibeam") }
@@ -970,6 +977,7 @@ private struct ReactionMenuRow: View {
     var body: some View {
         if #available(iOS 17.0, *) {
             ControlGroup { buttons(Tapback.allCases) }.controlGroupStyle(.palette)
+                .menuActionDismissBehavior(.enabled)
         } else {
             // iOS 16 fits three buttons in one menu row.
             ControlGroup { buttons(Array(Tapback.allCases.prefix(3))) }
@@ -983,6 +991,19 @@ private struct ReactionMenuRow: View {
                 Label { Text(verbatim: t.emoji) } icon: { Image(uiImage: EmojiImage.of(t.emoji)) }
             }
         }
+    }
+}
+
+/// Closes an open touch-and-hold menu, whichever view it belongs to.
+@MainActor private enum ContextMenus {
+    static func close() {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        for window in windows { close(in: window) }
+    }
+
+    private static func close(in view: UIView) {
+        for case let menu as UIContextMenuInteraction in view.interactions { menu.dismissMenu() }
+        for child in view.subviews { close(in: child) }
     }
 }
 
