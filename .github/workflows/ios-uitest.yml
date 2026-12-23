@@ -2,11 +2,12 @@ name: iOS UI tests
 
 # Runs the UI tests (all, or the ones named) on an iPhone simulator, with the on-screen keyboard, and keeps the
 # screenshots the tests attach. Manual only: gh workflow run ios-uitest.yml -f only=TetherUITests/SomeTests
+# Put several classes in one run: macOS runners are scarce, and every failed run mails the owner.
 on:
   workflow_dispatch:
     inputs:
       only:
-        description: "-only-testing value, e.g. TetherUITests/SearchKeyboardUITests (empty: all UI tests)"
+        description: "-only-testing values, separated by spaces, e.g. TetherUITests/SearchKeyboardUITests (empty: all UI tests)"
         required: false
         default: ""
 
@@ -42,7 +43,7 @@ jobs:
         run: |
           set +e
           args=()
-          [ -n "$ONLY" ] && args+=("-only-testing:$ONLY")
+          for t in $ONLY; do args+=("-only-testing:$t"); done
           xcodebuild test -project Tether.xcodeproj -scheme TetherUI -destination "id=$SIM" \
             -derivedDataPath build-test -skipMacroValidation -resultBundlePath ../ui.xcresult \
             "${args[@]}" > ../test.log 2>&1
