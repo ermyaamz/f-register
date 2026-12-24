@@ -7,7 +7,8 @@ class TetherUITestCase: XCTestCase {
     var app: XCUIApplication!
 
     /// Long enough for a cold launch on a busy CI runner; a passing step returns as soon as its element shows.
-    let timeout: TimeInterval = 15
+    /// Longer on an Intel Mac (SLOW, set by the workflow): one lookup takes 3 to 9 s there.
+    let timeout: TimeInterval = ProcessInfo.processInfo.environment["SLOW"] == "1" ? 75 : 15
 
     override func setUpWithError() throws {
         continueAfterFailure = false

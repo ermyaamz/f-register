@@ -11,7 +11,7 @@ on:
         required: false
         default: ""
       runner:
-        description: "Which Mac: macos-26, or macos-15 (also has Xcode 26) when no macos-26 is free"
+        description: "Which Mac: macos-26, or macos-26-intel (slower, its own queue) when no macos-26 is free"
         required: false
         default: "macos-26"
 
@@ -50,16 +50,16 @@ jobs:
         run: |
           set +e
           args=()
+          limit=240
+          case "$RUNNER_ARCH" in X64) limit=900; export TEST_RUNNER_SLOW=1 ;; esac
           for t in $ONLY; do args+=("-only-testing:$t"); done
           xcodebuild test -project Tether.xcodeproj -scheme TetherUI -destination "id=$SIM" \
             -derivedDataPath build-test -skipMacroValidation -resultBundlePath ../ui.xcresult \
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 240 \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance $limit -maximum-test-execution-time-allowance $limit \
             "${args[@]}" > ../test.log 2>&1
           code=$?
           grep -E "SEARCHKB|error:|XCTAssert|Test Case .*(passed|failed)|Executed" ../test.log | sort -u | tail -60
           [ $code -ne 0 ] && tail -25 ../test.log
-          xcrun simctl spawn "$SIM" log show --last 60m --style compact --predicate 'eventMessage CONTAINS "MENUTIME"' > ../menutime.log 2>/dev/null
-          grep MENUTIME ../menutime.log | tail -30
           exit $code
 
       - name: Screenshots
@@ -76,6 +76,5 @@ jobs:
           path: |
             shots
             test.log
-            menutime.log
           if-no-files-found: ignore
           retention-days: 7
