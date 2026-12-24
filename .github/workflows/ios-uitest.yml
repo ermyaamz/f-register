@@ -10,10 +10,14 @@ on:
         description: "-only-testing values, separated by spaces, e.g. TetherUITests/SearchKeyboardUITests (empty: all UI tests)"
         required: false
         default: ""
+      runner:
+        description: "Which Mac: macos-26, or macos-15 (also has Xcode 26) when no macos-26 is free"
+        required: false
+        default: "macos-26"
 
 jobs:
   uitest:
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
